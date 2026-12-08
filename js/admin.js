@@ -571,17 +571,78 @@ function sortearTimesLiga() {
     });
 }
 
+// ========================================================
+// VALIDAÇÃO DEFENSIVA DO BANCO DE TIMES (calendário)
+// ========================================================
+// O sorteio (criarTabelaBerger) está correto, mas ele confia que a lista de
+// times vinda do banco_global_times está íntegra. Na liga BATISTAS o banco
+// vivo tinha o Novorizontino duas vezes (duas chaves diferentes) e o Juventude
+// com divisao "A": o sorteio gerou o Novorizontino 2x na rodada 1 e o Juventude
+// ficou de fora da Série B. Esta validação roda ANTES de gerar a tabela e
+// trava a geração com erro visível (modal) em vez de gerar um calendário
+// quebrado. Não escreve nada no banco: o calendário existente fica intacto.
+const QTD_SERIE_A_ESPERADA = 20;
+const QTD_SERIE_B_ESPERADA = [19, 20]; // 19 é válido: um time a menos vira rodada com folga
+
+function normalizarNomeTime(nome) {
+    return String(nome || '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // tira acentos
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, ''); // tira espaços, "_", "-", etc.
+}
+
+// Texto seguro para interpolar no modal (a mensagem do erro vai para innerHTML).
+function textoSeguroModal(s) {
+    return String(s).replace(/[<>&"]/g, '');
+}
+
+function validarTimesCalendario(times) {
+    const problemas = [];
+    const serieA = [];
+    const serieB = [];
+    const semDivisao = [];
+    const porNormalizado = {}; // nome normalizado -> [chaves do banco]
+
+    for (let t in times) {
+        if (!times[t] || typeof times[t] !== 'object') { semDivisao.push(t); continue; }
+        if (times[t].divisao === 'A') serieA.push(t);
+        else if (times[t].divisao === 'B') serieB.push(t);
+        else semDivisao.push(t);
+        const n = normalizarNomeTime(t);
+        (porNormalizado[n] = porNormalizado[n] || []).push(t);
+    }
+
+    const duplicados = Object.keys(porNormalizado).filter(n => porNormalizado[n].length > 1);
+    for (const n of duplicados) {
+        const chaves = porNormalizado[n];
+        problemas.push(`time duplicado: "${textoSeguroModal(chaves[0].replace(/_/g, ' '))}" aparece ${chaves.length}x no banco (chaves: ${chaves.map(textoSeguroModal).join(', ')})`);
+    }
+    if (semDivisao.length) {
+        problemas.push(`time(s) sem divisão válida (nem "A" nem "B") e fora do calendário: ${semDivisao.map(textoSeguroModal).join(', ')}`);
+    }
+    if (serieA.length !== QTD_SERIE_A_ESPERADA) {
+        problemas.push(`Série A tem ${serieA.length} times (esperado: ${QTD_SERIE_A_ESPERADA})`);
+    }
+    if (!QTD_SERIE_B_ESPERADA.includes(serieB.length)) {
+        problemas.push(`Série B tem ${serieB.length} times (esperado: ${QTD_SERIE_B_ESPERADA.join(' ou ')})`);
+    }
+
+    if (problemas.length) {
+        throw new Error('Calendário não gerado — o banco de times está com problema: ' + problemas.join(' • '));
+    }
+    return { serieA, serieB };
+}
+
 async function gerarCalendarioOculto(liga) {
     const snapTimes = await db.ref('banco_global_times').once('value');
     const times = snapTimes.val();
     if (!times) throw new Error("O Banco de Times Globais está vazio. Injete a base de times primeiro!");
 
-    let serieA = [];
-    let serieB = [];
-    for (let t in times) {
-        if (times[t].divisao === "A") serieA.push(t);
-        else if (times[t].divisao === "B") serieB.push(t);
-    }
+    // VALIDAÇÃO DEFENSIVA (antes de sortear): se o banco estiver corrompido
+    // (duplicado, time sem divisão, contagem errada), trava aqui com erro
+    // visível em modal — sem gerar calendário parcial e sem sobrescrever o
+    // calendário existente. Os chamadores já exibem e.message no modal.
+    const { serieA, serieB } = validarTimesCalendario(times);
 
     let arrA = serieA.slice();
     let arrB = serieB.slice();
