@@ -1029,14 +1029,12 @@ window.gerarPartida = async function(idJ, chave, isMataMata){
             if (gkM && times[jogo.mandante]?.jogadores?.[gkM.id]) {
                 let jg = times[jogo.mandante].jogadores[gkM.id];
                 jg.estatisticas = jg.estatisticas || {jogos:0, gols_sofridos:0};
-                jg.estatisticas.jogos += 1;
                 jg.estatisticas.gols_sofridos += res.golsV;
                 updates[`banco_global_times/${jogo.mandante}/jogadores/${gkM.id}`] = jg;
             }
             if (gkV && times[jogo.visitante]?.jogadores?.[gkV.id]) {
                 let jg = times[jogo.visitante].jogadores[gkV.id];
                 jg.estatisticas = jg.estatisticas || {jogos:0, gols_sofridos:0};
-                jg.estatisticas.jogos += 1;
                 jg.estatisticas.gols_sofridos += res.golsM;
                 updates[`banco_global_times/${jogo.visitante}/jogadores/${gkV.id}`] = jg;
             }

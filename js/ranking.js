@@ -10,23 +10,68 @@ let treinadoresGlobaisCache = {};
 window.treinadoresGlobais = {};
 
 window.addEventListener('DOMContentLoaded', async () => {
-    let snapUser = await db.ref(`ligas/${ligaLogada}/usuarios/${userLogado}`).once('value');
-    let dados = snapUser.val();
-    if(dados){
-        document.getElementById('nome-treinador').innerText = dados.nome || 'Treinador';
-        document.getElementById('nome-time').innerText = (dados.timeAtual||'').replace(/_/g,' ');
-    }
-    carregarDadosRanking();
+    await iniciarRanking();
 });
+
+// Espera o login anônimo estar pronto antes de ler o banco: as regras exigem
+// auth != null, e ler antes do signInAnonymously resolver dá PERMISSION_DENIED.
+// Antes, a página morria em silêncio e ficava em "Carregando...".
+async function aguardarAuthRanking(){
+    try {
+        if (typeof garantirSessaoAnonima === 'function') { await garantirSessaoAnonima(); return; }
+        if (typeof auth !== 'undefined' && auth && auth.currentUser) return;
+        if (typeof auth !== 'undefined' && auth && auth.onAuthStateChanged) {
+            await new Promise((res) => {
+                let feito = false;
+                const t = setTimeout(() => { if (!feito) { feito = true; res(); } }, 8000);
+                auth.onAuthStateChanged(() => { if (!feito) { feito = true; clearTimeout(t); res(); } });
+            });
+        }
+    } catch (e) { /* a leitura abaixo vai falhar com mensagem visível */ }
+}
+
+async function iniciarRanking(tentativa){
+    tentativa = tentativa || 1;
+    try {
+        await aguardarAuthRanking();
+        let snapUser = await db.ref(`ligas/${ligaLogada}/usuarios/${userLogado}`).once('value');
+        let dados = snapUser.val();
+        if(dados){
+            document.getElementById('nome-treinador').innerText = dados.nome || 'Treinador';
+            document.getElementById('nome-time').innerText = (dados.timeAtual||'').replace(/_/g,' ');
+        }
+        await carregarDadosRanking();
+    } catch (e) {
+        console.error('Ranking: falha ao carregar', e);
+        let nomeEl = document.getElementById('nome-treinador');
+        if (nomeEl) nomeEl.innerText = 'Sem conexão — tentando de novo…';
+        if (tentativa < 3) setTimeout(() => iniciarRanking(tentativa + 1), 3000);
+        else if (nomeEl) nomeEl.innerText = 'Não foi possível carregar o ranking — recarregue a página.';
+    }
+}
+
+let rankingListenersAtivos = false;
 
 async function carregarDadosRanking(){
     let [snapTimes, snapCal] = await Promise.all([
         db.ref('banco_global_times').once('value'),
         db.ref(`ligas/${ligaLogada}/calendario`).once('value')
     ]);
-        bancoTimesGlobal = snapTimes.val()||{};
+    bancoTimesGlobal = snapTimes.val()||{};
     calendarioGlobal = snapCal.val()||{};
-    // Carrega nomes dos treinadores para exibir igual no dashboard
+    await carregarNomesTreinadores();
+    mudarDivisao(divisaoAtual);
+    // Listeners ao vivo: um novo commit no banco (motor, partida ao vivo,
+    // mercado) atualiza a página sem recarregar.
+    if (!rankingListenersAtivos) {
+        rankingListenersAtivos = true;
+        db.ref('banco_global_times').on('value', (snap) => { bancoTimesGlobal = snap.val()||{}; renderTabela(divisaoAtual); renderArtilharia(divisaoAtual); });
+        db.ref(`ligas/${ligaLogada}/calendario`).on('value', (snap) => { calendarioGlobal = snap.val()||{}; renderTabela(divisaoAtual); renderArtilharia(divisaoAtual); });
+        db.ref(`ligas/${ligaLogada}/usuarios`).on('value', (snap) => { let users = snap.val()||{}; for(let k in users){ if(users[k].timeAtual && users[k].timeAtual!=="Sem Clube"){ window.treinadoresGlobais[users[k].timeAtual] = users[k].nome; } } renderTabela(divisaoAtual); });
+    }
+}
+
+async function carregarNomesTreinadores(){
     let snapUsers = await db.ref(`ligas/${ligaLogada}/usuarios`).once('value');
     let users = snapUsers.val()||{};
     for(let k in users){
@@ -34,8 +79,10 @@ async function carregarDadosRanking(){
             window.treinadoresGlobais[users[k].timeAtual] = users[k].nome;
         }
     }
-    mudarDivisao(divisaoAtual);
 }
+
+// Reforço do listener ao vivo: quando a aba volta ao foco, recarrega os dados.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) carregarDadosRanking().catch((e) => console.error('Ranking: falha no refetch', e)); });
 
 window.mudarDivisao = function(div){
     divisaoAtual = div;

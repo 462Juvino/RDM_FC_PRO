@@ -878,3 +878,632 @@ input, select { font-size: 16px !important; } /* evita zoom no iOS */
     -webkit-overflow-scrolling: touch;
   }
 }
+/* ================================================================
+   REPAGINAÇÃO VISUAL v2 — Fut Amigos
+   Sistema de design profissional de manager de futebol.
+   Regras desta seção vêm DEPOIS das antigas: em caso de conflito,
+   o que está aqui vence (mesma especificidade, ordem posterior).
+   Nada aqui muda comportamento — só aparência. Tokens redefinidos
+   abaixo propagam para todo o jogo, inclusive estilos inline que
+   usam var(--verde-campo) e var(--card-bg).
+   ================================================================ */
+
+/* ---------- 1. TOKENS ---------- */
+:root {
+  --verde-campo: #00c853;
+  --verde-escuro: #00913c;
+  --accent: #00c853;
+  --accent-soft: rgba(0, 200, 83, .14);
+  --laranja: #ff8c00;
+  --laranja-soft: rgba(255, 140, 0, .14);
+  --azul: #2f81f7;
+  --azul-soft: rgba(47, 129, 247, .14);
+  --vermelho: #e5484d;
+  --vermelho-soft: rgba(229, 72, 77, .14);
+  --dourado: #f5b301;
+  --dourado-soft: rgba(245, 179, 1, .14);
+  --bg-0: #0a0d12;
+  --bg-1: #10141b;
+  --surface-1: #161a22;
+  --surface-2: #1d222d;
+  --surface-3: #282e3c;
+  --fundo-escuro: #0a0d12;
+  --card-bg: #1d222d;
+  --texto-claro: #f2f5f8;
+  --text-1: #f2f5f8;
+  --text-2: #c2cad6;
+  --text-3: #8b94a5;
+  --text-4: #5d6678;
+  --border: #262c39;
+  --border-strong: #394152;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, .45);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, .55);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* ---------- 2. BASE / TIPOGRAFIA / ÁREA DE TRABALHO ---------- */
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-0);
+  color: var(--text-1);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection { background: rgba(0, 200, 83, .35); color: #fff; }
+:focus-visible { outline: 2px solid var(--laranja); outline-offset: 2px; border-radius: 4px; }
+
+.area-trabalho {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px clamp(16px, 4vw, 32px) 48px;
+}
+
+.area-trabalho h2 {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  margin: 0 0 18px;
+  color: var(--text-1);
+}
+.area-trabalho h3 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0 0 10px;
+}
+.area-trabalho p { color: var(--text-2); }
+.area-trabalho .muted, .muted { color: var(--text-3); font-size: 13px; }
+
+/* Números sempre alinhados (placares, tabelas, caixa) */
+table, #saldo-treinador, #forca-time, #gols-mandante, #gols-visitante, #tempo-jogo {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 3. BOTÕES ----------
+   Correção estrutural: a regra global antiga fazia TODOS os botões
+   terem width:100%, o que gerou dezenas de `width:auto !important`
+   espalhados pelo código. Agora o padrão é largura automática e a
+   largura total só existe onde faz sentido. */
+button {
+  width: auto;
+  min-height: 44px;
+  padding: 10px 18px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  border-radius: 10px;
+  margin-top: 0;
+  background-color: var(--verde-campo);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+  transition: background-color .2s ease, transform .1s ease, box-shadow .2s ease, filter .2s ease;
+}
+button:hover { background-color: var(--verde-escuro); filter: brightness(1.08); }
+button:active { transform: translateY(1px); box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+
+/* Largura total só nestes contextos */
+.login-container button,
+.sidebar button,
+.widget-card button { width: 100%; }
+.login-container button { margin-top: 12px; }
+
+/* Variantes do sistema (para uso atual e futuro) */
+.btn, .btn-primary {
+  background-color: var(--verde-campo);
+  color: #fff;
+}
+.btn-secondary {
+  background-color: var(--surface-3);
+  border: 1px solid var(--border-strong);
+  color: var(--text-1);
+  box-shadow: none;
+}
+.btn-secondary:hover { background-color: #323a4b; }
+.btn-danger {
+  background-color: var(--vermelho);
+  color: #fff;
+}
+.btn-danger:hover { background-color: #c93338; }
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--text-2);
+  box-shadow: none;
+}
+.btn-ghost:hover { background: var(--surface-2); color: var(--text-1); }
+.btn-sm { min-height: 36px; padding: 6px 12px; font-size: 13px; border-radius: 8px; }
+
+/* ---------- 4. FORMULÁRIOS ---------- */
+input, select, textarea {
+  background-color: var(--surface-3);
+  border: 1px solid var(--border-strong);
+  color: var(--text-1);
+  border-radius: 10px;
+  min-height: 44px;
+  font-size: 16px;
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+input::placeholder, textarea::placeholder { color: var(--text-4); }
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--verde-campo);
+  box-shadow: 0 0 0 3px rgba(0, 200, 83, .25);
+}
+input[type="checkbox"], input[type="radio"] {
+  width: auto;
+  min-height: auto;
+  margin: 0;
+  accent-color: var(--verde-campo);
+}
+input[type="range"] {
+  background: transparent;
+  border: none;
+  padding: 0;
+  min-height: 44px;
+  box-shadow: none;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border-strong);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: var(--verde-campo);
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .5);
+  cursor: pointer;
+}
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border-strong);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--verde-campo);
+  border: 2px solid #fff;
+  cursor: pointer;
+}
+
+/* Selects com seta própria; o !important é necessário porque as
+   páginas trazem background/border inline nos selects. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' stroke='%238b94a5' stroke-width='2' fill='none' stroke-linecap='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 36px;
+  cursor: pointer;
+}
+.area-trabalho select, .login-container select {
+  background-color: var(--surface-3) !important;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' stroke='%238b94a5' stroke-width='2' fill='none' stroke-linecap='round'/></svg>") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 12px center !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--text-1) !important;
+}
+
+/* ---------- 5. SIDEBAR + TOPBAR ---------- */
+.sidebar {
+  background: linear-gradient(180deg, #14171e 0%, #0d1015 100%);
+  border-right: 1px solid var(--border);
+}
+.sidebar h2 {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.sidebar button {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+  box-shadow: none;
+  font-size: 14.5px;
+}
+.sidebar button.ativo {
+  background-color: var(--accent-soft);
+  color: var(--verde-campo);
+  border-left: none;
+  border-radius: 10px;
+  box-shadow: inset 3px 0 0 var(--verde-campo);
+}
+.sidebar .btn-sair { box-shadow: none; }
+
+.topbar {
+  background: rgba(16, 20, 27, .92);
+  border-bottom: 1px solid var(--border);
+}
+.btn-menu {
+  box-shadow: none;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border-radius: 10px;
+}
+.btn-menu:hover { background: var(--surface-2); }
+.info-treinador-topbar { gap: 1px; }
+
+/* ---------- 6. CARDS E WIDGETS ----------
+   Fim do efeito vidro genérico: os cards passam a ser painéis
+   sólidos (com leve transparência para o estádio aparecer nas
+   bordas). O !important aqui é necessário porque a regra antiga
+   do vidro usava !important. */
+.main-content > div,
+#narracao-container,
+.widget-card,
+.card-time,
+div[style*="background: #1a1a1a"],
+div[style*="background:#1a1a1a"] {
+  background-color: rgba(29, 34, 45, .96) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+
+.widget-card, .card-time {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  box-shadow: var(--shadow-md);
+}
+.widget-card h3 {
+  font-size: 15px;
+  letter-spacing: .02em;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.widget-btn {
+  width: 100%;
+  min-height: 44px;
+  background: var(--surface-3);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: none;
+  font-weight: 700;
+}
+.widget-btn:hover { background: var(--verde-campo); border-color: var(--verde-campo); }
+
+/* Acordeão injetado pelo JS (dashboard): mesma cara do sistema */
+.widget-card .accordion-btn {
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 6px;
+  min-height: 44px;
+  padding: 12px 14px;
+  box-shadow: none;
+}
+.widget-card .accordion-btn:hover { background: #323a4b; }
+.widget-card .accordion-btn.active { border-color: var(--verde-campo); }
+.widget-card .accordion-panel { background: transparent; }
+
+/* ---------- 7. TABELAS DE DADOS ---------- */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--text-3);
+  font-weight: 700;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-strong);
+  text-align: center;
+  white-space: nowrap;
+}
+td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+}
+tbody tr { transition: background-color .15s ease; }
+tbody tr:hover td { background: rgba(255, 255, 255, .03); }
+tbody tr:last-child td { border-bottom: none; }
+
+/* Elenco (escalação): cabeçalho fixo ao rolar */
+.lista-elenco {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+.lista-elenco table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  z-index: 1;
+}
+.lista-elenco table th { color: var(--verde-campo); }
+
+/* Tabela do ranking: seletores mais específicos vencem o <style>
+   embutido da página ranking.html */
+.box-tabela .tabela-ranking { font-size: 13px; }
+.box-tabela .tabela-ranking th {
+  padding: 12px 8px;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--border-strong);
+}
+.box-tabela .tabela-ranking td {
+  padding: 11px 8px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+.box-tabela .tabela-ranking tr:hover td { background: var(--surface-2); }
+.box-tabela .tabela-ranking td.col-pts {
+  font-weight: 800;
+  color: var(--text-1);
+  background: rgba(0, 0, 0, .28);
+}
+.box-tabela .tabela-ranking td:first-child { font-weight: 800; color: var(--text-3); }
+
+/* Caixas de ranking (artilharia, assistências, goleiros) */
+.box-rankings > div {
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-md);
+}
+.box-rankings h3 {
+  font-size: 15px;
+  letter-spacing: .02em;
+}
+
+/* ---------- 8. ABAS ---------- */
+.area-trabalho .aba-btn {
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--border-strong);
+  box-shadow: none;
+  transition: background-color .2s ease, color .2s ease, border-color .2s ease;
+}
+.area-trabalho .aba-btn:hover:not(.ativo) { background: var(--surface-3); color: var(--text-1); }
+.area-trabalho .aba-btn.ativo {
+  background: var(--verde-campo);
+  color: #fff;
+  border-color: var(--verde-campo);
+  box-shadow: 0 4px 14px rgba(0, 200, 83, .35);
+}
+/* Sub-abas do mercado (têm estilo inline; só ajustamos forma/toque) */
+#aba-btn-todos, #aba-btn-livres, #aba-btn-historico, #aba-btn-olheiro {
+  min-height: 44px !important;
+  border-radius: 999px !important;
+  box-shadow: none;
+}
+
+/* ---------- 9. BADGES E PILLS ---------- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.badge-green { background: var(--accent-soft); color: #34d399; }
+.badge-orange { background: var(--laranja-soft); color: var(--laranja); }
+.badge-blue { background: var(--azul-soft); color: #6ea8ff; }
+.badge-red { background: var(--vermelho-soft); color: #ff8589; }
+.badge-gold { background: var(--dourado-soft); color: var(--dourado); }
+.badge-gray { background: rgba(139, 148, 165, .16); color: var(--text-3); }
+
+.valor-transfer {
+  color: #34d399;
+  font-weight: 800;
+  font-size: 12px;
+  background: var(--accent-soft);
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+.nome-destaque { font-weight: 700; color: var(--text-1); }
+
+/* ---------- 10. CAMPINHO TÁTICO ----------
+   Gramado de verdade: listras de corte, áreas desenhadas, linha do
+   meio e círculo central. As cores de posição vêm do data-setor
+   que o JS já coloca no selo do jogador. */
+.campinho {
+  min-height: 460px;
+  background-color: #1f7a2e;
+  background-image:
+    linear-gradient(#ffffff, #ffffff),
+    linear-gradient(#ffffff, #ffffff),
+    linear-gradient(#ffffff, #ffffff),
+    linear-gradient(#ffffff, #ffffff),
+    linear-gradient(#ffffff, #ffffff),
+    linear-gradient(#ffffff, #ffffff),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .05) 0 72px, rgba(0, 0, 0, .06) 72px 144px),
+    linear-gradient(180deg, #2e8f3c 0%, #227a2e 55%, #1e6e29 100%);
+  background-size:
+    2px 64px,
+    2px 64px,
+    220px 2px,
+    2px 64px,
+    2px 64px,
+    220px 2px,
+    auto,
+    auto;
+  background-position:
+    calc(50% - 110px) 0,
+    calc(50% + 108px) 0,
+    center 64px,
+    calc(50% - 110px) 100%,
+    calc(50% + 108px) 100%,
+    center calc(100% - 64px),
+    0 0,
+    0 0;
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat, no-repeat;
+  border: 3px solid rgba(255, 255, 255, .9);
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25), 0 12px 28px rgba(0, 0, 0, .45);
+}
+.campinho::before { background: rgba(255, 255, 255, .9); }
+.campinho::after {
+  width: 100px;
+  height: 100px;
+  border: 2px solid rgba(255, 255, 255, .9);
+}
+.linha-tatica { z-index: 2; }
+
+.jogador-campo {
+  width: 48px;
+  height: 48px;
+  background: linear-gradient(180deg, #1b2433, #12161f);
+  border: 2px solid var(--verde-campo);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .12);
+  font-size: 11px;
+}
+.jogador-campo span[id^="sigla-"] {
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: .02em;
+}
+.jogador-campo span[data-setor="GOL"] { color: #ffd166; }
+.jogador-campo span[data-setor="DEF"] { color: #6ea8ff; }
+.jogador-campo span[data-setor="MEI"] { color: #34d399; }
+.jogador-campo span[data-setor="ATA"] { color: #ff8589; }
+.jogador-campo .nome-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  bottom: -16px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .5);
+}
+
+/* ---------- 11. PLACAR E NARRAÇÃO (PARTIDA) ---------- */
+.area-trabalho .placar-wrapper { gap: 24px; }
+.area-trabalho .placar-time h2 { font-size: 26px; letter-spacing: -0.01em; }
+#gols-mandante, #gols-visitante { font-weight: 800; }
+#tempo-jogo { font-weight: 800; }
+
+#narracao-container {
+  background-color: var(--surface-1) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+}
+#narracao-container > div {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  line-height: 1.45;
+}
+
+/* ---------- 12. NEWS TICKER ---------- */
+.news-ticker {
+  background: linear-gradient(135deg, var(--surface-2), var(--surface-1));
+  border-left: 4px solid var(--laranja);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+.news-title { color: var(--laranja); letter-spacing: .08em; }
+.news-text { color: var(--text-2); font-size: 14px; line-height: 1.5; }
+.btn-pular-news { box-shadow: none; min-height: 32px; }
+
+/* ---------- 13. MODAIS ---------- */
+div[id^="modal-"] {
+  background: rgba(4, 6, 10, .72) !important;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+div[id^="modal-"] > div {
+  border-radius: 16px !important;
+  border-color: var(--border-strong) !important;
+  box-shadow: var(--shadow-lg);
+}
+div[id^="modal-"] h3 { letter-spacing: -0.01em; }
+
+/* ---------- 14. LOGIN E ADMIN ---------- */
+.login-container {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 36px 32px;
+  box-shadow: var(--shadow-lg);
+}
+.login-container h1 {
+  font-size: 30px;
+  letter-spacing: -0.02em;
+  margin-bottom: 6px;
+}
+.login-container p { color: var(--text-3); font-size: 14px; }
+#btn-instalar-app { width: 100%; }
+/* Seções do admin: mesmo painel das demais telas */
+.login-container > div:not(#form-box) {
+  background: var(--surface-1) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-md);
+}
+
+/* ---------- 15. ESTADOS VAZIOS / CARREGANDO ---------- */
+.area-trabalho td[colspan] {
+  color: var(--text-3);
+  padding: 24px 12px;
+  text-align: center;
+}
+.empty-note {
+  color: var(--text-3);
+  text-align: center;
+  padding: 24px 12px;
+  font-size: 14px;
+}
+.lista-info li { border-bottom: 1px solid var(--border); }
+.lista-info li:last-child { border-bottom: none; }
+
+/* ---------- 16. MOBILE (360px em primeiro lugar) ---------- */
+@media (max-width: 768px) {
+  .area-trabalho { padding: 16px 14px 40px; }
+  .area-trabalho h2 { font-size: 20px; margin-bottom: 14px; }
+  .dashboard-widgets { grid-template-columns: 1fr; gap: 14px; }
+  .widget-card { padding: 16px; }
+  .campinho { min-height: 380px; }
+  .painel-estatisticas { flex-direction: column; }
+  .area-trabalho .placar-wrapper { flex-direction: column; gap: 14px; }
+  .area-trabalho .placar-time h2 { font-size: 22px; }
+  .login-container { padding: 28px 20px; }
+  .escalacao-container { flex-direction: column; }
+  .area-trabalho table { font-size: 13px; }
+  .area-trabalho table th, .area-trabalho table td { padding: 9px 8px; }
+  .news-ticker { padding: 12px 14px; }
+}
+@media (max-width: 480px) {
+  .area-trabalho { padding: 14px 12px 36px; }
+  .area-trabalho h2 { font-size: 19px; }
+  .campinho { min-height: 320px; padding: 10px 0; }
+  .jogador-campo { width: 44px; height: 44px; }
+  .jogador-campo .nome-lbl { font-size: 12px; bottom: -14px; padding: 1px 4px; }
+  .login-container { margin: 15px; padding: 24px 18px; max-width: none; width: auto; }
+  .widget-card { padding: 14px; }
+  .area-trabalho .aba-btn { padding: 9px 14px; font-size: 12.5px; }
+  #gols-mandante, #gols-visitante { font-size: 32px; }
+}

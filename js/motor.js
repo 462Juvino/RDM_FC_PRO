@@ -485,7 +485,16 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
             // 🤖 IA GANHA PERSONALIDADE (Ousada x Moderada)
             if (!usuarios[loginIA]) {
                 let perfilSorteado = Math.random() < 0.3 ? 'ousada' : 'moderada';
-                usuarios[loginIA] = { nome: `Diretoria ${t.replace(/_/g,' ')}`, timeAtual: t, caixaClube: 30000000, perfil_ia: perfilSorteado };
+                // FIX RANKING: o nó do robô precisa do `uid` de quem roda o motor.
+                // Sem ele, a regra de dono de usuarios/$login nega a criação e o
+                // lote atômico do motor inteiro é rejeitado (rankings congelam).
+                // O simulador vira o dono do nó do robô; os campos de contadores
+                // continuam liberados para qualquer logado pelas regras de campo.
+                let uidSimulador = (typeof auth !== 'undefined' && auth.currentUser && auth.currentUser.uid)
+                    || (usuarios[userLogadoMotor] && usuarios[userLogadoMotor].uid) || null;
+                let novoIA = { nome: `Diretoria ${t.replace(/_/g,' ')}`, timeAtual: t, caixaClube: 30000000, perfil_ia: perfilSorteado };
+                if (uidSimulador) novoIA.uid = uidSimulador;
+                usuarios[loginIA] = novoIA;
                 updates[`ligas/${liga}/usuarios/${loginIA}`] = usuarios[loginIA];
             }
 
@@ -1116,7 +1125,6 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                             
                             if(isCampeonato){
                                 gkV.estatisticas.gols_sofridos_campeonato = (gkV.estatisticas.gols_sofridos_campeonato||0)+1;
-                                gkV.estatisticas.jogos_campeonato = (gkV.estatisticas.jogos_campeonato||0)+1;
                             } else {
                                 gkV.estatisticas.gols_sofridos_copa = (gkV.estatisticas.gols_sofridos_copa||0)+1;
                             }
@@ -1130,7 +1138,6 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                             
                             if(isCampeonato){
                                 jg.estatisticas.gols_campeonato = (jg.estatisticas.gols_campeonato||0)+1;
-                                jg.estatisticas.jogos_campeonato = (jg.estatisticas.jogos_campeonato||0)+1;
                             } else {
                                 jg.estatisticas.gols_copa = (jg.estatisticas.gols_copa||0)+1;
                             }
@@ -1162,7 +1169,6 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                             
                             if(isCampeonato){
                                 gkM.estatisticas.gols_sofridos_campeonato = (gkM.estatisticas.gols_sofridos_campeonato||0)+1;
-                                gkM.estatisticas.jogos_campeonato = (gkM.estatisticas.jogos_campeonato||0)+1;
                             }
                             updates[`banco_global_times/${jogo.mandante}/jogadores/${gkM_id}`] = gkM;
                         }
@@ -1171,10 +1177,8 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                             let jg = times[jogo.visitante].jogadores[idA];
                             jg.estatisticas = jg.estatisticas || {gols:0, assistencias:0, gols_sofridos:0, jogos:0, gols_campeonato:0, assistencias_campeonato:0, jogos_campeonato:0};
                             jg.estatisticas.gols = (jg.estatisticas.gols||0)+1;
-                            jg.estatisticas.jogos = (jg.estatisticas.jogos||0)+1;
                             if(isCampeonato){
                                 jg.estatisticas.gols_campeonato = (jg.estatisticas.gols_campeonato||0)+1;
-                                jg.estatisticas.jogos_campeonato = (jg.estatisticas.jogos_campeonato||0)+1;
                             } else {
                                 jg.estatisticas.gols_copa = (jg.estatisticas.gols_copa||0)+1;
                             }
