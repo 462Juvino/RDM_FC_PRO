@@ -1485,7 +1485,8 @@ div[id^="modal-"] h3 { letter-spacing: -0.01em; }
   .area-trabalho { padding: 16px 14px 40px; }
   .area-trabalho h2 { font-size: 20px; margin-bottom: 14px; }
   .dashboard-widgets { grid-template-columns: 1fr; gap: 14px; }
-  .widget-card { padding: 16px; }
+  .dashboard-widgets > * { min-width: 0; } /* cartão nunca empurra a grade para fora da tela */
+  .widget-card { padding: 16px; min-width: 0; }
   .campinho { min-height: 380px; }
   .painel-estatisticas { flex-direction: column; }
   .area-trabalho .placar-wrapper { flex-direction: column; gap: 14px; }

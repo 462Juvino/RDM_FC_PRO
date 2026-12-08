@@ -231,7 +231,7 @@ function carregarVisaoGeralClube() {
             </div>
         </div>
 
-        <div class="dashboard-widgets" style="grid-template-columns: repeat(auto-fit, minmax(48%, 1fr));">
+        <div class="dashboard-widgets">
             <!-- WIDGET 1: PRÓXIMO JOGO -->
             <div class="widget-card">
                 <h3 style="margin-bottom: 5px;">Próximo Compromisso <span>📅</span></h3>
