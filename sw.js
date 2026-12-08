@@ -1,7 +1,7 @@
 // sw.js — Fut Amigos (PWA de verdade)
 // Cache versionado só do app (HTML/CSS/JS). Mídia (escudos, estádios, sons:
 // ~209 MB) NUNCA entra no cache — ela continua vindo da rede.
-const CACHE = 'fut-amigos-v1';
+const CACHE = 'fut-amigos-v2'; // AUMENTAR A CADA PUBLICAÇÃO — sem isso o celular continua servindo os arquivos velhos do cache (foi o que travou o ranking e o painel em 2026-12-08).
 const APP_SHELL = [
   './',
   './index.html',
