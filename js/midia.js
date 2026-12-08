@@ -9,10 +9,10 @@ const mapaMidia = {
     "Vasco": { escudo: "Vasco.png", estadio: "Vasco.webp", hino: "Vasco_Hino.mp3", torcida: "Vasco_torcida.mp3" },
     "Botafogo": { escudo: "Botafogo.png", estadio: "Botafogo.webp", hino: "Botafogo_Hino.mp3", torcida: "Botafogo_torcida.mp3" },
     "Cruzeiro": { escudo: "Cruzeiro.png", estadio: "Cruzeiro.webp", hino: "Cruzeiro_Hino.mp3", torcida: "Cruzeiro_torcida.mp3" },
-    "Atletico-MG": { escudo: "Atletico_mineiro.png", estadio: "Atletico_MG.webp", hino: "Atletico_Mineiro_Hino.mp3", torcida: "Atletico_Mineiro_torcida.mp3" },
+    "Atletico-MG": { escudo: "Atletico_mineiro.png", estadio: "Atletico-MG.webp", hino: "Atletico_Mineiro_Hino.mp3", torcida: "Atletico_Mineiro_torcida.mp3" },
     "Gremio": { escudo: "Gremio.png", estadio: "Gremio.webp", hino: "Gremio_Hino.mp3", torcida: "Gremio_torcida.mp3" },
     "Internacional": { escudo: "Internacional.png", estadio: "Internacional.webp", hino: "Internacional_Hino.mp3", torcida: "Internacional_torcida.mp3" },
-    "Athletico-PR": { escudo: "Atletico_paranaense.png", estadio: "Athletico_PR.webp", hino: "Atletico_Paranaense_Hino.mp3", torcida: "Atletico_Paranaense_torcida.mp3" },
+    "Athletico-PR": { escudo: "Atletico_paranaense.png", estadio: "Athletico-PR.webp", hino: "Atletico_Paranaense_Hino.mp3", torcida: "Atletico_Paranaense_torcida.mp3" },
     "Coritiba": { escudo: "Coritiba.png", estadio: "Coritiba.webp", hino: "Coritiba_Hino.mp3", torcida: "Coritiba_torcida.mp3" },
     "Bahia": { escudo: "Bahia.png", estadio: "Bahia.webp", hino: "Bahia_Hino.mp3", torcida: "Bahia_torcida.mp3" },
     "Vitoria": { escudo: "Vitoria.png", estadio: "Vitoria.webp", hino: "Vitoria_Hino.mp3", torcida: "Vitoria_torcida.mp3" },
@@ -45,20 +45,24 @@ const mapaMidia = {
 };
 
 // Funções tradutoras: Removido o encodeURI para evitar quebra em servidores locais
+const ESCUDO_FALLBACK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%231e1e1e' stroke='%23444' stroke-width='4'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='%23888'%3E?%3C/text%3E%3C/svg%3E";
+const ESTADIO_FALLBACK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 450'%3E%3Crect width='800' height='450' fill='%230a1f10'/%3E%3Crect x='40' y='40' width='720' height='370' fill='none' stroke='%2300b853' stroke-width='4'/%3E%3Ccircle cx='400' cy='225' r='70' fill='none' stroke='%2300b853' stroke-width='4'/%3E%3C/svg%3E";
+
 function getEscudo(id) {
-    let path = `esculdos/default.png`;
+    let path = ESCUDO_FALLBACK;
     if (mapaMidia[id] && mapaMidia[id].escudo) {
         path = `esculdos/${mapaMidia[id].escudo}`;
-    } else {
-        let safeId = id.replace(/[\s-]/g, '_');
-        path = `esculdos/${safeId}.png`;
     }
+    // Time fora do mapa: fica o fallback (data-URI). Antes o código chutava
+    // `esculdos/<nome>.png`, que quase sempre não existe e quebrava a imagem.
     return path;
 }
 
 function getEstadio(id) {
-    let path = `./estadios/default.webp`;
-    if (mapaMidia[id] && mapaMidia[id].estadio) path = `./estadios/${mapaMidia[id].estadio}`;
+    let path = ESTADIO_FALLBACK;
+    // "default.webp" não existe no disco: os 20 times da Série B o usam no
+    // mapa e caíam num 404. Trata como fallback (data-URI) em vez de arquivo.
+    if (mapaMidia[id] && mapaMidia[id].estadio && mapaMidia[id].estadio !== 'default.webp') path = `./estadios/${mapaMidia[id].estadio}`;
     // Fallback absoluto para o WebStorm localhost:63342 que cria /index.html/RDM_FC_PRO/
     if(window.location.href.includes('63342')){
         path = path.replace('./', '/RDM_FC_PRO/');

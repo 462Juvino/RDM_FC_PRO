@@ -431,6 +431,18 @@ function injetarTimesIniciais() {
         serieA_correta.forEach(t => { if(baseDeTimes[t]) baseDeTimes[t].divisao = "A"; });
         serieB_correta.forEach(t => { if(baseDeTimes[t]) baseDeTimes[t].divisao = "B"; });
 
+        // forca_base: soma dos atributos do elenco (era 0 em todos os times e
+        // o X1 nunca recusava desafio de time mais forte).
+        for(let t in baseDeTimes){
+            let jogadores = baseDeTimes[t].jogadores || {};
+            let soma = 0;
+            for(let idJ in jogadores){
+                let at = jogadores[idJ].atributos || {};
+                soma += (at.ataque||0)+(at.defesa||0)+(at.forca||0)+(at.velocidade||0)+(at.habilidade||0);
+            }
+            baseDeTimes[t].forca_base = soma;
+        }
+
         // Envia backup SEMPRE, mas só injeta times se for a primeira vez
         db.ref('banco_global_times').once('value').then(snapAtual=>{
             let jaTemCampeonato = snapAtual.exists() && Object.keys(snapAtual.val()||{}).length > 30;

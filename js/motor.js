@@ -40,7 +40,7 @@ function calcularForcaRealJogadorV2(j){
     if(mult<0.6) mult=0.6;
     return base*mult;
 }
-function calcularForcaTimeComplexaV2(titulares, mentalidade, estilo, moral, isMandante, ctAtivo, escudoAtivo, donoObj){
+function calcularForcaTimeComplexaV2(titulares, mentalidade, estilo, moral, isMandante, ctAtivo, escudoAtivo, donoObj, donoLogin){
     let atk=0, def=0, meio=0;
     titulares.forEach(j=>{
         let at=j.atributos||{}; let fReal=calcularForcaRealJogadorV2(j); let pos=j.posicoes?.p||"Meia";
@@ -56,7 +56,7 @@ function calcularForcaTimeComplexaV2(titulares, mentalidade, estilo, moral, isMa
     if(escudoAtivo){ atk*=1.08; def*=1.08; }
     // ESCALAÇÃO ATÉ 18:59 -15%
     let multEscalacao = 1;
-    if(donoObj &&!String(donoObj.timeAtual||'').startsWith('IA_')){
+    if(donoObj && donoLogin &&!String(donoLogin).startsWith('IA_')){
         let ultima = donoObj.ultima_escalacao_confirmada? new Date(donoObj.ultima_escalacao_confirmada) : null;
         let hoje = new Date();
         if(!ultima || ultima.toDateString()!== hoje.toDateString() || (ultima.getHours()+ultima.getMinutes()/60) >= 18.983){
@@ -66,8 +66,9 @@ function calcularForcaTimeComplexaV2(titulares, mentalidade, estilo, moral, isMa
     atk*=multEscalacao; def*=multEscalacao; meio*=multEscalacao;
     return {ataque:atk, defesa:def, meio:meio, total:atk+def+meio, penalidadeEscalacao: multEscalacao < 1};
 }
-function montarEscalacaoIAInteligenteV2(timeId, elencoObj){
+function montarEscalacaoIAInteligenteV2(timeId, elencoObj, rodadaAtual){
     let elenco = Object.values(elencoObj||{}).map((j, idx)=> ({...j, id: Object.keys(elencoObj)[idx]}));
+    if(rodadaAtual){ elenco = elenco.filter(j => !(j.lesionado_ate_rodada && j.lesionado_ate_rodada >= rodadaAtual)); }
     if(elenco.length===0) return [];
     let goleiros = elenco.filter(j=> j.posicoes?.p==="Goleiro").sort((a,b)=> calcularForcaRealJogadorV2(b)-calcularForcaRealJogadorV2(a));
     let zagueiros = elenco.filter(j=> j.posicoes?.p==="Zagueiro").sort((a,b)=> calcularForcaRealJogadorV2(b)-calcularForcaRealJogadorV2(a));
@@ -531,7 +532,7 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                             let alvo = alvosBons[Math.floor(Math.random() * alvosBons.length)];
                             let isCompra = Math.random() < 0.7;
 
-                            let valorOferecido = isCompra ? Math.round(alvo.dados.valor_mercado * 1.05) : Math.round((alvo.dados.valor_mercado * 0.02) * 10);
+                            let valorOferecido = isCompra ? Math.round(alvo.dados.valor_mercado * 1.00) : Math.round((alvo.dados.valor_mercado * 0.02) * 10);
                             let duracao = isCompra ? 0 : 10;
 
                             if (!propostas[alvo.id]) propostas[alvo.id] = {};
@@ -613,7 +614,7 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                 if(!timeIA) continue;
 
                 // 🟢 VALOR JUSTO SE FOR LENDA, 50% se for BAGRE
-                let ofertaMercado = ehLenda ? (jLivre.valor_mercado || 0) : Math.round((jLivre.valor_mercado||0)*0.5);
+                let ofertaMercado = ehLenda ? (jLivre.valor_mercado || 0) : Math.round((jLivre.valor_mercado||0)*0.7);
 
                 let jaTemProposta = propostas[idLivre] && propostas[idLivre][timeIALogin];
                 if(!jaTemProposta){
@@ -746,7 +747,7 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                 }
 
                 let precoMercado = dadosDoAlvo.valor_mercado || 1000000;
-                let precoMinimoAceitavel = isAgentesLivres? (precoMercado * 0.5) : (isTop5? (precoMercado * 2) : (precoMercado * 0.95));
+                let precoMinimoAceitavel = isAgentesLivres? (precoMercado * 0.7) : (isTop5? (precoMercado * 2) : (precoMercado * 0.95));
 
                 for (let login in lances) {
                     let lance = lances[login];
@@ -847,6 +848,10 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                         }
                         // Limpa campos de Agentes Livres pra não travar na escalação
                         let jogadorLimpo = {...dadosDoAlvo};
+                        // Trava de revenda: comprou dos livres, fica 3 rodadas sem poder vender.
+                        if(isAgentesLivres && !loginVencedor.startsWith('IA_')){
+                            jogadorLimpo.travado_mercado_ate = (cal.rodadaAtual||1) + 3;
+                        }
                         delete jogadorLimpo.origem_livre;
                         delete jogadorLimpo.time_origem;
                         delete jogadorLimpo.origem_olheiro;
@@ -861,6 +866,17 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                             updates[`banco_global_times/${timeQueComprou}/jogadores/${lanceVencedor.id_jogador_oferecido}`] = null;
                             updates[`banco_global_times/${timeDoAlvo}/jogadores/${lanceVencedor.id_jogador_oferecido}`] = lanceVencedor.dados_jogador_oferecido;
                         }
+                    }
+
+                    // Contadores de conquistas (o perfil.js lê estes campos)
+                    if (!loginVencedor.startsWith('IA_') && usuarios[loginVencedor]) {
+                        usuarios[loginVencedor].total_compras = (usuarios[loginVencedor].total_compras||0)+1;
+                        updates[`ligas/${liga}/usuarios/${loginVencedor}/total_compras`] = usuarios[loginVencedor].total_compras;
+                    }
+                    let loginVendedorContador = (isAgentesLivres && dadosDoAlvo.origem_livre) ? dadosDoAlvo.origem_livre : Object.keys(usuarios).find(u => usuarios[u].timeAtual === timeDoAlvo);
+                    if (loginVendedorContador && usuarios[loginVendedorContador] && !loginVendedorContador.startsWith('IA_')) {
+                        usuarios[loginVendedorContador].total_vendas_valor = (usuarios[loginVendedorContador].total_vendas_valor||0) + (lanceVencedor.valor_oferecido||0);
+                        updates[`ligas/${liga}/usuarios/${loginVendedorContador}/total_vendas_valor`] = usuarios[loginVendedorContador].total_vendas_valor;
                     }
 
                     // Manda Carta de Vitória
@@ -959,7 +975,8 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                         let ovrFinal = Math.round((finalAtq + finalDef + finalFor + finalVel + finalHab) / 5);
 
                         // Adequa o valor de mercado (Ex: OVR 10 = R$ 25.000.000)
-                        let valorMercado = Math.max(40000000, ovrFinal * 4500000);
+                        let ovrProNormal = ovrFinal / 30;
+                        let valorMercado = Math.max(20000000, Math.round(ovrProNormal * ovrProNormal * 200000));
 
                         let jogadorPronto = {
                             nome: p.nome + " (PRO)",
@@ -1009,32 +1026,42 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                 }
 
                 // NOVO CÁLCULO ATAQUE vs DEFESA
-                function calcularForcaAtaqueDefesa(timeId, times, usuarios) {
+                function calcularForcaAtaqueDefesa(timeId, times, usuarios, isMandante) {
                     let time = times[timeId];
-                    if (!time ||!time.jogadores) return {ataque: 50, defesa: 50, forcaTotal: 500};
-                    let dono = Object.values(usuarios).find(u => u.timeAtual === timeId);
-                    let titularesIds = dono?.titulares? Object.values(dono.titulares).filter(Boolean) : Object.keys(time.jogadores);
-                    let titularesObjs = titularesIds.map(id=> time.jogadores[id]).filter(Boolean).map((j,i)=> ({...j, id: titularesIds[i]}));
-                    if(titularesObjs.length===0){
-                        titularesObjs = montarEscalacaoIAInteligenteV2(timeId, time.jogadores);
+                    if (!time ||!time.jogadores) return {ataque: 50, defesa: 50, meio: 50, forcaTotal: 500, titulares: []};
+                    let donoEntry = Object.entries(usuarios).find(([k,u]) => u.timeAtual === timeId);
+                    let dono = donoEntry ? donoEntry[1] : null;
+                    let donoLogin = donoEntry ? donoEntry[0] : null;
+                    let titularesSalvos = dono?.titulares ? Object.values(dono.titulares).filter(Boolean) : [];
+                    // Sem titulares salvos (IA ou time sem escalação): a IA monta o melhor 11,
+                    // em vez de jogar com o elenco inteiro. Lesionados ficam fora do 11.
+                    let titularesObjs = titularesSalvos.length > 0
+                        ? titularesSalvos.map(id => time.jogadores[id] ? {...time.jogadores[id], id} : null).filter(Boolean)
+                        : montarEscalacaoIAInteligenteV2(timeId, time.jogadores, rodadaAtual);
+                    titularesObjs = titularesObjs.filter(t => !(t.lesionado_ate_rodada && t.lesionado_ate_rodada >= rodadaAtual));
+                    if(titularesObjs.length < 11){
+                        let extras = montarEscalacaoIAInteligenteV2(timeId, time.jogadores, rodadaAtual)
+                            .filter(x => !titularesObjs.some(t => t.id === x.id));
+                        titularesObjs = [...titularesObjs, ...extras].slice(0, 11);
                     }
-                    let res = calcularForcaTimeComplexaV2(titularesObjs, dono?.mentalidade||"Moderado", dono?.estilo||"Equilibrado", dono?.moral||50, false, dono?.ct_ativo, dono?.escudo_rodada, dono);
-                    return {ataque: Math.round(res.ataque), defesa: Math.round(res.defesa), forcaTotal: Math.round(res.total)};
+                    let res = calcularForcaTimeComplexaV2(titularesObjs, dono?.mentalidade||"Moderado", dono?.estilo||"Equilibrado", dono?.moral||50, isMandante, dono?.ct_ativo, dono?.escudo_rodada, dono, donoLogin);
+                    return {ataque: Math.round(res.ataque), defesa: Math.round(res.defesa), meio: Math.round(res.meio), forcaTotal: Math.round(res.total), titulares: titularesObjs};
                 }
 
 
-                let statsM = calcularForcaAtaqueDefesa(jogo.mandante, times, usuarios);
-                let statsV = calcularForcaAtaqueDefesa(jogo.visitante, times, usuarios);
+                let statsM = calcularForcaAtaqueDefesa(jogo.mandante, times, usuarios, true);
+                let statsV = calcularForcaAtaqueDefesa(jogo.visitante, times, usuarios, false);
                 forcaM = statsM.forcaTotal; forcaV = statsV.forcaTotal;
 
                 let fadigaM = Object.keys(times[jogo.mandante]?.jogadores||{}).length>11?1.0:0.85;
                 let fadigaV = Object.keys(times[jogo.visitante]?.jogadores||{}).length>11?1.0:0.85;
                 let modM = 1.0 * fadigaM; let modV = 1.0 * fadigaV;
-                let capGolsM = 99; let capGolsV = 99;
-                if (mentM === "Retranca") { modM *= 0.7; modV *= 0.5; capGolsM = 1; }
-                if (mentM === "Ofensivo") { modM *= 1.3; modV *= 1.2; }
-                if (mentV === "Retranca") { modV *= 0.7; modM *= 0.5; capGolsV = 1; }
-                if (mentV === "Ofensivo") { modV *= 1.3; modM *= 1.2; }
+                // Mentalidade mexe no PRÓPRIO time: retranca fecha a defesa e ataca
+                // menos; ofensivo ataca mais e deixa a defesa um pouco mais exposta.
+                if (mentM === "Retranca") { modM *= 0.75; modV *= 0.55; }
+                if (mentM === "Ofensivo") { modM *= 1.35; modV *= 1.10; }
+                if (mentV === "Retranca") { modV *= 0.75; modM *= 0.55; }
+                if (mentV === "Ofensivo") { modV *= 1.35; modM *= 1.10; }
 
                 let golsM = 0; let golsV = 0;
                 let linhaTempo = [];
@@ -1056,8 +1083,9 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                 }
 
                 // 🟢 INTELIGÊNCIA: Goleiro não faz gol nem dá assistência!
-                const sortearAtletaGol = (tId) => {
-                    let chaves = times[tId]?.jogadores ? Object.keys(times[tId].jogadores) : [];
+                const sortearAtletaGol = (tId, titulares) => {
+                    let chaves = (titulares && titulares.length ? titulares.map(t => t.id) : Object.keys(times[tId]?.jogadores || {}))
+                        .filter(k => times[tId]?.jogadores?.[k]);
                     let linhaFrente = chaves.filter(k => times[tId].jogadores[k].posicoes?.p !== "Goleiro");
                     if(linhaFrente.length > 0) return linhaFrente[Math.floor(Math.random() * linhaFrente.length)];
                     return chaves.length ? chaves[Math.floor(Math.random() * chaves.length)] : null;
@@ -1066,22 +1094,26 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                 let gkM_id = Object.keys(times[jogo.mandante]?.jogadores || {}).find(k => times[jogo.mandante].jogadores[k].posicoes?.p === "Goleiro");
                 let gkV_id = Object.keys(times[jogo.visitante]?.jogadores || {}).find(k => times[jogo.visitante].jogadores[k].posicoes?.p === "Goleiro");
 
-                if (gkM_id) { let gkM = times[jogo.mandante].jogadores[gkM_id]; gkM.estatisticas = gkM.estatisticas || {gols:0, assistencias:0, gols_sofridos:0, jogos:0}; gkM.estatisticas.jogos = (gkM.estatisticas.jogos || 0) + 1; updates[`banco_global_times/${jogo.mandante}/jogadores/${gkM_id}`] = gkM; }
-                if (gkV_id) { let gkV = times[jogo.visitante].jogadores[gkV_id]; gkV.estatisticas = gkV.estatisticas || {gols:0, assistencias:0, gols_sofridos:0, jogos:0}; gkV.estatisticas.jogos = (gkV.estatisticas.jogos || 0) + 1; updates[`banco_global_times/${jogo.visitante}/jogadores/${gkV_id}`] = gkV; }
+                if (gkM_id) { let gkM = times[jogo.mandante].jogadores[gkM_id]; gkM.estatisticas = gkM.estatisticas || {gols:0, assistencias:0, gols_sofridos:0, jogos:0}; updates[`banco_global_times/${jogo.mandante}/jogadores/${gkM_id}`] = gkM; }
+                if (gkV_id) { let gkV = times[jogo.visitante].jogadores[gkV_id]; gkV.estatisticas = gkV.estatisticas || {gols:0, assistencias:0, gols_sofridos:0, jogos:0}; updates[`banco_global_times/${jogo.visitante}/jogadores/${gkV_id}`] = gkV; }
 
                 // --- CORRIGIDO: chance realista (0.18 = média 0.9 gol por time a cada 5 tentativas) ---
                 // isMataMata = true se for Copa, false se for Campeonato
                 let isCopa = isMataMata || (typeof caminhoDivisao!== 'undefined' && caminhoDivisao.includes('copa'));
                 let isCampeonato =!isCopa;
 
-                for(let i=0; i<5; i++) {
-                    if (golsM < capGolsM && Math.random() < ((statsM.ataque / (statsM.ataque + statsV.defesa)) * modM * 0.18)) {
+                // Tentativas variam com o meio-campo: quem domina o meio cria mais chances (6 a 10).
+                let difMeio = Math.max(-2, Math.min(2, Math.round(((statsM.meio || 0) - (statsV.meio || 0)) / 20)));
+                let tentM = Math.max(6, Math.min(10, 8 + difMeio));
+                let tentV = Math.max(6, Math.min(10, 8 - difMeio));
+                for(let i=0; i<Math.max(tentM, tentV); i++) {
+                    if (i < tentM && golsM < 6 && Math.random() < ((statsM.ataque / (statsM.ataque + statsV.defesa)) * modM * 0.25)) {
                         golsM++;
                         if (gkV_id) {
                             let gkV = times[jogo.visitante].jogadores[gkV_id];
                             gkV.estatisticas = gkV.estatisticas || {gols:0, assistencias:0, gols_sofridos:0, jogos:0, gols_campeonato:0, assistencias_campeonato:0, gols_sofridos_campeonato:0, jogos_campeonato:0, gols_copa:0};
                             gkV.estatisticas.gols_sofridos = (gkV.estatisticas.gols_sofridos || 0) + 1;
-                            gkV.estatisticas.jogos = (gkV.estatisticas.jogos || 0) + (isCampeonato?1:0);
+                            
                             if(isCampeonato){
                                 gkV.estatisticas.gols_sofridos_campeonato = (gkV.estatisticas.gols_sofridos_campeonato||0)+1;
                                 gkV.estatisticas.jogos_campeonato = (gkV.estatisticas.jogos_campeonato||0)+1;
@@ -1090,12 +1122,12 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                             }
                             updates[`banco_global_times/${jogo.visitante}/jogadores/${gkV_id}`] = gkV;
                         }
-                        let idA = sortearAtletaGol(jogo.mandante); let nA = idA? times[jogo.mandante].jogadores[idA].nome : "Jogador";
+                        let idA = sortearAtletaGol(jogo.mandante, statsM.titulares); let nA = idA? times[jogo.mandante].jogadores[idA].nome : "Jogador";
                         if(idA) {
                             let jg = times[jogo.mandante].jogadores[idA];
                             jg.estatisticas = jg.estatisticas || {gols:0, assistencias:0, gols_sofridos:0, jogos:0, gols_campeonato:0, assistencias_campeonato:0, jogos_campeonato:0};
                             jg.estatisticas.gols = (jg.estatisticas.gols||0)+1;
-                            jg.estatisticas.jogos = (jg.estatisticas.jogos||0)+1;
+                            
                             if(isCampeonato){
                                 jg.estatisticas.gols_campeonato = (jg.estatisticas.gols_campeonato||0)+1;
                                 jg.estatisticas.jogos_campeonato = (jg.estatisticas.jogos_campeonato||0)+1;
@@ -1104,7 +1136,7 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                             }
                             jg.valor_mercado = (jg.valor_mercado||1000000) + (isCampeonato?250000:100000);
                             if (Math.random() > 0.5) {
-                                let idAst = sortearAtletaGol(jogo.mandante);
+                                let idAst = sortearAtletaGol(jogo.mandante, statsM.titulares);
                                 if (idAst && idAst!== idA) {
                                     let jgAst = times[jogo.mandante].jogadores[idAst];
                                     jgAst.estatisticas = jgAst.estatisticas || {gols:0, assistencias:0, gols_sofridos:0, jogos:0, gols_campeonato:0, assistencias_campeonato:0, jogos_campeonato:0};
@@ -1121,20 +1153,20 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                         }
                         linhaTempo.push({ minuto: Math.floor(Math.random()*89)+1, tipo: "gol_mandante", texto: `⚽ GOOOL DO ${jogo.mandante.replace(/_/g,' ')}! (${nA})` });
                     }
-                    if (golsV < capGolsV && Math.random() < ((statsV.ataque / (statsV.ataque + statsM.defesa)) * modV * 0.18)) {
+                    if (i < tentV && golsV < 6 && Math.random() < ((statsV.ataque / (statsV.ataque + statsM.defesa)) * modV * 0.25)) {
                         golsV++;
                         if (gkM_id) {
                             let gkM = times[jogo.mandante].jogadores[gkM_id];
                             gkM.estatisticas = gkM.estatisticas || {gols:0, assistencias:0, gols_sofridos:0, jogos:0, gols_campeonato:0, gols_sofridos_campeonato:0, jogos_campeonato:0};
                             gkM.estatisticas.gols_sofridos = (gkM.estatisticas.gols_sofridos || 0) + 1;
-                            gkM.estatisticas.jogos = (gkM.estatisticas.jogos || 0) + (isCampeonato?1:0);
+                            
                             if(isCampeonato){
                                 gkM.estatisticas.gols_sofridos_campeonato = (gkM.estatisticas.gols_sofridos_campeonato||0)+1;
                                 gkM.estatisticas.jogos_campeonato = (gkM.estatisticas.jogos_campeonato||0)+1;
                             }
                             updates[`banco_global_times/${jogo.mandante}/jogadores/${gkM_id}`] = gkM;
                         }
-                        let idA = sortearAtletaGol(jogo.visitante); let nA = idA? times[jogo.visitante].jogadores[idA].nome : "Jogador";
+                        let idA = sortearAtletaGol(jogo.visitante, statsV.titulares); let nA = idA? times[jogo.visitante].jogadores[idA].nome : "Jogador";
                         if(idA) {
                             let jg = times[jogo.visitante].jogadores[idA];
                             jg.estatisticas = jg.estatisticas || {gols:0, assistencias:0, gols_sofridos:0, jogos:0, gols_campeonato:0, assistencias_campeonato:0, jogos_campeonato:0};
@@ -1148,7 +1180,7 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                             }
                             jg.valor_mercado = (jg.valor_mercado||1000000) + (isCampeonato?250000:100000);
                             if (Math.random() > 0.5) {
-                                let idAst = sortearAtletaGol(jogo.visitante);
+                                let idAst = sortearAtletaGol(jogo.visitante, statsV.titulares);
                                 if (idAst && idAst!== idA) {
                                     let jgAst = times[jogo.visitante].jogadores[idAst];
                                     jgAst.estatisticas = jgAst.estatisticas || {gols:0, assistencias:0, gols_sofridos:0, jogos:0, assistencias_campeonato:0};
@@ -1164,6 +1196,40 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                         linhaTempo.push({ minuto: Math.floor(Math.random()*89)+1, tipo: "gol_visitante", texto: `⚽ GOOOL DO ${jogo.visitante.replace(/_/g,' ')}! (${nA})` });
                     }
                 }
+
+                // Jogos: exatamente 1 por partida para cada titular (não por gol).
+                const registrarJogos = (titulares, timeId) => {
+                    (titulares||[]).forEach(t => {
+                        let jg = times[timeId]?.jogadores?.[t.id];
+                        if(!jg) return;
+                        jg.estatisticas = jg.estatisticas || {gols:0, assistencias:0, gols_sofridos:0, jogos:0};
+                        jg.estatisticas.jogos = (jg.estatisticas.jogos||0)+1;
+                        if(isCampeonato){ jg.estatisticas.jogos_campeonato = (jg.estatisticas.jogos_campeonato||0)+1; }
+                        else { jg.estatisticas.jogos_copa = (jg.estatisticas.jogos_copa||0)+1; }
+                        updates[`banco_global_times/${timeId}/jogadores/${t.id}`] = jg;
+                    });
+                };
+                registrarJogos(statsM.titulares, jogo.mandante);
+                registrarJogos(statsV.titulares, jogo.visitante);
+
+                // Fadiga: titulares cansam, reservas descansam (antes nunca evoluía).
+                aplicarFadigaMotorV2(jogo.mandante, statsM.titulares, times, updates);
+                aplicarFadigaMotorV2(jogo.visitante, statsV.titulares, times, updates);
+
+                // Lesões: a cada partida, 6% de chance de 1 titular se machucar por 1-3 rodadas.
+                const rolarLesao = (titulares, timeId) => {
+                    if(!titulares || titulares.length === 0) return;
+                    if(Math.random() >= 0.06) return;
+                    let vitima = titulares[Math.floor(Math.random()*titulares.length)];
+                    if(!vitima || !vitima.id) return;
+                    let jg = times[timeId]?.jogadores?.[vitima.id];
+                    if(!jg || (jg.lesionado_ate_rodada||0) >= rodadaAtual) return;
+                    let duracao = 1 + Math.floor(Math.random()*3);
+                    updates[`banco_global_times/${timeId}/jogadores/${vitima.id}/lesionado_ate_rodada`] = rodadaAtual + duracao;
+                    linhaTempo.push({ minuto: Math.floor(Math.random()*89)+1, tipo: "lesao", texto: `🚑 LESÃO! ${jg.nome} (${timeId.replace(/_/g,' ')}) saiu machucado e fica fora por ${duracao} rodada(s).` });
+                };
+                rolarLesao(statsM.titulares, jogo.mandante);
+                rolarLesao(statsV.titulares, jogo.visitante);
 
                 if (!linhaTempo.some(l => l.minuto === 45 && l.tipo.includes('gol'))) {
                     linhaTempo.push({ minuto: 45, tipo: 'intervalo', texto: `⏱️ Fim do Primeiro Tempo! Os jogadores vão para o vestiário.` });
@@ -1210,12 +1276,22 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                         caixaNovo += 3000000;
                         updates[`ligas/${liga}/usuarios/${loginDono}/moral`] = Math.min(100, (uObj.moral||50)+10);
                         txtGanhos.push(`🏆 Bônus de Vitória: + R$ 3.000.000`);
+                        // Contadores de conquistas (o perfil.js lê estes campos)
+                        uObj.vitorias = (uObj.vitorias||0)+1;
+                        uObj.sequencia_vitorias = (uObj.sequencia_vitorias||0)+1;
+                        let diffGols = golsFeitos - golsTomados;
+                        if(diffGols > (uObj.maior_goleada||0)) uObj.maior_goleada = diffGols;
                     } else if (golsFeitos === golsTomados) {
                         caixaNovo += 1000000;
                         txtGanhos.push(`⚖️ Bônus de Empate: + R$ 1.000.000`);
+                        uObj.sequencia_vitorias = 0;
                     } else {
                         updates[`ligas/${liga}/usuarios/${loginDono}/moral`] = Math.max(0, (uObj.moral||50)-10);
+                        uObj.sequencia_vitorias = 0;
                     }
+                    updates[`ligas/${liga}/usuarios/${loginDono}/vitorias`] = uObj.vitorias||0;
+                    updates[`ligas/${liga}/usuarios/${loginDono}/sequencia_vitorias`] = uObj.sequencia_vitorias||0;
+                    updates[`ligas/${liga}/usuarios/${loginDono}/maior_goleada`] = uObj.maior_goleada||0;
 
                     // Pagamento do Patrocinador Master
                     if (uObj.patrocinio_ativo && uObj.patrocinio_ativo.rodadas_restantes > 0) {
@@ -1242,6 +1318,23 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                         } else {
                             updates[`ligas/${liga}/usuarios/${loginDono}/patrocinio_ativo`] = pat;
                         }
+                    }
+
+                    // Salários: cada partida custa a soma dos salários do elenco
+                    // (OVR do jogador × R$ 20 mil por partida; PRO usa a escala normalizada).
+                    let timeSal = uObj.timeAtual;
+                    let elencoSal = (timeSal && times[timeSal] && times[timeSal].jogadores) ? times[timeSal].jogadores : {};
+                    let salarioRodada = 0;
+                    for(let idJ in elencoSal){
+                        let jj = elencoSal[idJ];
+                        let atS = jj.atributos || {};
+                        let somaS = (atS.ataque||0)+(atS.defesa||0)+(atS.forca||0)+(atS.velocidade||0)+(atS.habilidade||0);
+                        let ovrS = (jj.pro_player || (jj.nome||'').includes('(PRO)')) ? (somaS/30) : (somaS/5);
+                        salarioRodada += Math.round(ovrS * 20000);
+                    }
+                    if(salarioRodada > 0){
+                        caixaNovo -= salarioRodada;
+                        txtGanhos.push(`💼 Salários: - R$ ${salarioRodada.toLocaleString('pt-BR')}`);
                     }
 
                     // Efetiva a transação no banco
@@ -1274,16 +1367,14 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                     for (let j in divisaoObj[rodadaKey]) {
                         let jogo = divisaoObj[rodadaKey][j];
 
-                        if (jogo.linhaDoTempo && jogo.jogado === false) jogo.jogado = true;
-
-                        if (!jogo.jogado && !jogo.linhaDoTempo && jogo.data_jogo) {
+                        if (!jogo.jogado && jogo.data_jogo) {
                             let dataJogoStr = jogo.data_jogo.split(' ')[0];
                             let [dJ, mJ] = dataJogoStr.split('/');
                             let jogoDT = new Date(hojeDT.getFullYear(), parseInt(mJ) - 1, parseInt(dJ));
                             jogoDT.setHours(0,0,0,0);
 
-                            // O TRATOR: Apenas simula caso o jogo esteja atrasado (Ontem para trás)
-                            if (jogoDT < hojeDT) {
+                            // Simula atrasados e também os jogos de hoje, quando já passou das 19h.
+                            if (jogoDT < hojeDT || (jogoDT.getTime() === hojeDT.getTime() && (rodarCampHoje || rodarAtrasados))) {
                                 processarPartidaAoVivo(jogo, false);
                                 teveJogoLiga = true;
                                 if (r >= proximaRodada) proximaRodada = r + 1;
@@ -1318,14 +1409,14 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                                 else if (f === "final" && !cal.sistema_campeao_copa) { cal.sistema_campeao_copa = vencedor; }
                             }
 
-                            if (!jogo.jogado && !jogo.linhaDoTempo && jogo.data_jogo && !jogo.mandante.includes("Vencedor") && !jogo.visitante.includes("Vencedor")) {
+                            if (!jogo.jogado && jogo.data_jogo && !jogo.mandante.includes("Vencedor") && !jogo.visitante.includes("Vencedor")) {
                                 let dataJogoStr = jogo.data_jogo.split(' ')[0];
                                 let [dJ, mJ] = dataJogoStr.split('/');
                                 let jogoDT = new Date(hojeDT.getFullYear(), parseInt(mJ) - 1, parseInt(dJ));
                                 jogoDT.setHours(0,0,0,0);
 
-                                // O TRATOR: Apenas simula caso a Copa esteja atrasada
-                                if (jogoDT < hojeDT) {
+                                // Simula atrasados e também os jogos de hoje, quando já passou das 20h.
+                                if (jogoDT < hojeDT || (jogoDT.getTime() === hojeDT.getTime() && (rodarCopaHoje || rodarAtrasados))) {
                                     processarPartidaAoVivo(jogo, true); // True = Pênaltis
 
                                     let vencedor = jogo.placarMandante > jogo.placarVisitante ? jogo.mandante : jogo.visitante;
@@ -1390,21 +1481,29 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                         }
                     }
 
+                    // Prêmio de fim de temporada na escala certa: +2 (teto 13) para
+                    // jogador normal, +5 (teto 90) para PRO/Lenda. O +5 antigo num
+                    // jogador de escala 1-13 estourava a escala e inflava o preço.
+                    const bonusFimTemporada = (jog, attr) => {
+                        let ehPro = jog.pro_player || (jog.nome||'').includes('(PRO)') || (jog.nome||'').includes('(Lenda)');
+                        let atual = (jog.atributos && jog.atributos[attr]) || (ehPro ? 60 : 7);
+                        return ehPro ? Math.min(90, atual + 5) : Math.min(13, atual + 2);
+                    };
                     let arts = [...todosJgs].filter(j => j.estatisticas && j.estatisticas.gols > 0).sort((a,b) => b.estatisticas.gols - a.estatisticas.gols).slice(0, 3);
                     arts.forEach(j => {
-                        let novo = Math.min(99, (j.atributos.ataque || 60) + 5);
+                        let novo = bonusFimTemporada(j, 'ataque');
                         if(times[j.timeBanco]?.jogadores?.[j.idBanco]) times[j.timeBanco].jogadores[j.idBanco].atributos.ataque = novo;
                     });
 
                     let asts = [...todosJgs].filter(j => j.estatisticas && j.estatisticas.assistencias > 0).sort((a,b) => b.estatisticas.assistencias - a.estatisticas.assistencias).slice(0, 3);
                     asts.forEach(j => {
-                        let novo = Math.min(99, (j.atributos.habilidade || 60) + 5);
+                        let novo = bonusFimTemporada(j, 'habilidade');
                         if(times[j.timeBanco]?.jogadores?.[j.idBanco]) times[j.timeBanco].jogadores[j.idBanco].atributos.habilidade = novo;
                     });
 
                     let gks = [...todosJgs].filter(j => j.posicoes && j.posicoes.p === "Goleiro" && j.estatisticas && j.estatisticas.jogos >= 5);
                     gks.sort((a,b) => (a.estatisticas.gols_sofridos || 0) - (b.estatisticas.gols_sofridos || 0)).slice(0, 3).forEach(j => {
-                        let novo = Math.min(99, (j.atributos.defesa || 60) + 5);
+                        let novo = bonusFimTemporada(j, 'defesa');
                         if(times[j.timeBanco]?.jogadores?.[j.idBanco]) times[j.timeBanco].jogadores[j.idBanco].atributos.defesa = novo;
                     });
                 }
@@ -1435,10 +1534,10 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
                     let jAtual = times[item.timeId].jogadores[item.jogadorId];
                     if(!jAtual) return;
                     let bonusAnt = jAtual.bonus_ranking||0;
-                    if(bonus>bonusAnt){
+                    if(bonus!==bonusAnt){
                         let diff = bonus-bonusAnt;
                         let novosAtr = {...(jAtual.atributos||{})};
-                        for(let k in novosAtr){ novosAtr[k]=Math.min(20, (novosAtr[k]||5)+diff); }
+                        for(let k in novosAtr){ novosAtr[k]=Math.max(1, Math.min(20, (novosAtr[k]||5)+diff)); }
                         let novoValor = Math.round((jAtual.valor_mercado||0)*(1+diff*0.15));
                         updates[`banco_global_times/${item.timeId}/jogadores/${item.jogadorId}/atributos`] = novosAtr;
                         updates[`banco_global_times/${item.timeId}/jogadores/${item.jogadorId}/valor_mercado`] = novoValor;
@@ -1577,7 +1676,7 @@ async function processarTudo(liga, dataAtualStr, ontemStr, lockRef, rodarCampHoj
             }
 
             let ovrMercado = (atq + def + frc + vel + hab) / 5;
-            j.valor_mercado = Math.round(ovrMercado * 2500000);
+            j.valor_mercado = Math.round(ovrMercado * ovrMercado * 200000);
             updates[`banco_global_times/${jog.time}/jogadores/${jog.id}`] = j;
         });
         // ========================================================
@@ -1838,6 +1937,11 @@ function registrarHallDaFama(liga, timeLiga, timeCopa, timeMundial, usuarios) {
         if(usuarios[u].timeAtual === timeCopa) donoC = usuarios[u].nome || u;
         if(usuarios[u].timeAtual === timeMundial) donoM = usuarios[u].nome || u;
     }
+    // Contadores de títulos (conquistas do perfil.js)
+    for(let u in usuarios){
+        if(usuarios[u].timeAtual === timeLiga) db.ref(`ligas/${liga}/usuarios/${u}/titulos_serie_a`).transaction(v => (v||0)+1);
+        if(usuarios[u].timeAtual === timeCopa) db.ref(`ligas/${liga}/usuarios/${u}/titulos_copa`).transaction(v => (v||0)+1);
+    }
     let idTemp = "Temporada_" + new Date().getFullYear() + "_" + Math.floor(Math.random() * 1000);
     db.ref(`ligas/${liga}/historico_campeoes/${idTemp}`).set({
         nome_temporada: `Temporada Finalizada (${new Date().getFullYear()})`,
@@ -1855,6 +1959,7 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 let dropdownAberto = false;
+let isFallback = false;
 function toggleNotificacoes() {
     dropdownAberto = !dropdownAberto;
     const drop = document.getElementById('dropdown-notificacoes');

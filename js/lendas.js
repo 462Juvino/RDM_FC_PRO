@@ -15,7 +15,7 @@ const BANCO_LENDAS = {
             "velocidade": 16,
             "habilidade": 20
         },
-        "valor_mercado": 150000000,
+        "valor_mercado": 68000000,
         "nacionalidade": "Brasil"
     },
     "Garrincha": {
@@ -33,7 +33,7 @@ const BANCO_LENDAS = {
             "velocidade": 19,
             "habilidade": 20
         },
-        "valor_mercado": 120000000,
+        "valor_mercado": 54000000,
         "nacionalidade": "Brasil"
     },
     "Zico": {
@@ -51,7 +51,7 @@ const BANCO_LENDAS = {
             "velocidade": 14,
             "habilidade": 20
         },
-        "valor_mercado": 120000000,
+        "valor_mercado": 54000000,
         "nacionalidade": "Brasil"
     },
     "Ronaldo_Fenomeno": {
@@ -69,7 +69,7 @@ const BANCO_LENDAS = {
             "velocidade": 18,
             "habilidade": 19
         },
-        "valor_mercado": 140000000,
+        "valor_mercado": 63000000,
         "nacionalidade": "Brasil"
     },
     "Ronaldinho": {
@@ -87,7 +87,7 @@ const BANCO_LENDAS = {
             "velocidade": 17,
             "habilidade": 20
         },
-        "valor_mercado": 130000000,
+        "valor_mercado": 58000000,
         "nacionalidade": "Brasil"
     },
     "Romario": {
@@ -105,7 +105,7 @@ const BANCO_LENDAS = {
             "velocidade": 15,
             "habilidade": 18
         },
-        "valor_mercado": 110000000,
+        "valor_mercado": 50000000,
         "nacionalidade": "Brasil"
     },
     "Rivaldo": {
@@ -123,7 +123,7 @@ const BANCO_LENDAS = {
             "velocidade": 14,
             "habilidade": 19
         },
-        "valor_mercado": 100000000,
+        "valor_mercado": 45000000,
         "nacionalidade": "Brasil"
     },
     "Roberto_Carlos": {
@@ -141,7 +141,7 @@ const BANCO_LENDAS = {
             "velocidade": 19,
             "habilidade": 16
         },
-        "valor_mercado": 90000000,
+        "valor_mercado": 41000000,
         "nacionalidade": "Brasil"
     },
     "Cafu": {
@@ -159,7 +159,7 @@ const BANCO_LENDAS = {
             "velocidade": 18,
             "habilidade": 15
         },
-        "valor_mercado": 85000000,
+        "valor_mercado": 38000000,
         "nacionalidade": "Brasil"
     },
     "Rogerio_Ceni": {
@@ -177,7 +177,7 @@ const BANCO_LENDAS = {
             "velocidade": 8,
             "habilidade": 18
         },
-        "valor_mercado": 80000000,
+        "valor_mercado": 36000000,
         "nacionalidade": "Brasil"
     },
     "Socrates": {
@@ -195,7 +195,7 @@ const BANCO_LENDAS = {
             "velocidade": 12,
             "habilidade": 19
         },
-        "valor_mercado": 95000000,
+        "valor_mercado": 43000000,
         "nacionalidade": "Brasil"
     },
     "Falcao": {
@@ -213,7 +213,7 @@ const BANCO_LENDAS = {
             "velocidade": 12,
             "habilidade": 18
         },
-        "valor_mercado": 80000000,
+        "valor_mercado": 36000000,
         "nacionalidade": "Brasil"
     },
     "Neymar_Lenda": {
@@ -231,7 +231,7 @@ const BANCO_LENDAS = {
             "velocidade": 18,
             "habilidade": 20
         },
-        "valor_mercado": 140000000,
+        "valor_mercado": 63000000,
         "nacionalidade": "Brasil"
     },
     "Maradona": {
@@ -249,7 +249,7 @@ const BANCO_LENDAS = {
             "velocidade": 17,
             "habilidade": 20
         },
-        "valor_mercado": 145000000,
+        "valor_mercado": 65000000,
         "nacionalidade": "Argentina"
     },
     "Messi_Lenda": {
@@ -267,7 +267,7 @@ const BANCO_LENDAS = {
             "velocidade": 17,
             "habilidade": 20
         },
-        "valor_mercado": 160000000,
+        "valor_mercado": 72000000,
         "nacionalidade": "Argentina"
     },
     "Di_Stefano": {
@@ -285,7 +285,7 @@ const BANCO_LENDAS = {
             "velocidade": 15,
             "habilidade": 19
         },
-        "valor_mercado": 120000000,
+        "valor_mercado": 54000000,
         "nacionalidade": "Argentina"
     },
     "Batistuta": {
@@ -303,7 +303,7 @@ const BANCO_LENDAS = {
             "velocidade": 14,
             "habilidade": 16
         },
-        "valor_mercado": 100000000,
+        "valor_mercado": 45000000,
         "nacionalidade": "Argentina"
     },
     "Cristiano_Ronaldo_Lenda": {
@@ -321,7 +321,7 @@ const BANCO_LENDAS = {
             "velocidade": 18,
             "habilidade": 18
         },
-        "valor_mercado": 160000000,
+        "valor_mercado": 72000000,
         "nacionalidade": "Portugal"
     },
     "Eusebio": {
@@ -339,7 +339,7 @@ const BANCO_LENDAS = {
             "velocidade": 17,
             "habilidade": 17
         },
-        "valor_mercado": 110000000,
+        "valor_mercado": 50000000,
         "nacionalidade": "Portugal"
     },
     "Cruyff": {
@@ -357,7 +357,7 @@ const BANCO_LENDAS = {
             "velocidade": 17,
             "habilidade": 19
         },
-        "valor_mercado": 115000000,
+        "valor_mercado": 52000000,
         "nacionalidade": "Holanda"
     },
     "Beckenbauer": {
@@ -375,7 +375,7 @@ const BANCO_LENDAS = {
             "velocidade": 13,
             "habilidade": 18
         },
-        "valor_mercado": 100000000,
+        "valor_mercado": 45000000,
         "nacionalidade": "Alemanha"
     },
     "Muller": {
@@ -393,7 +393,7 @@ const BANCO_LENDAS = {
             "velocidade": 14,
             "habilidade": 16
         },
-        "valor_mercado": 105000000,
+        "valor_mercado": 47000000,
         "nacionalidade": "Alemanha"
     },
     "Zidane": {
@@ -411,7 +411,7 @@ const BANCO_LENDAS = {
             "velocidade": 12,
             "habilidade": 20
         },
-        "valor_mercado": 130000000,
+        "valor_mercado": 58000000,
         "nacionalidade": "França"
     },
     "Platini": {
@@ -429,7 +429,7 @@ const BANCO_LENDAS = {
             "velocidade": 13,
             "habilidade": 20
         },
-        "valor_mercado": 110000000,
+        "valor_mercado": 50000000,
         "nacionalidade": "França"
     },
     "Maldini": {
@@ -447,7 +447,7 @@ const BANCO_LENDAS = {
             "velocidade": 13,
             "habilidade": 15
         },
-        "valor_mercado": 95000000,
+        "valor_mercado": 43000000,
         "nacionalidade": "Itália"
     },
     "Baresi": {
@@ -465,7 +465,7 @@ const BANCO_LENDAS = {
             "velocidade": 12,
             "habilidade": 16
         },
-        "valor_mercado": 90000000,
+        "valor_mercado": 41000000,
         "nacionalidade": "Itália"
     },
     "Buffon_Lenda": {
@@ -483,7 +483,7 @@ const BANCO_LENDAS = {
             "velocidade": 10,
             "habilidade": 18
         },
-        "valor_mercado": 85000000,
+        "valor_mercado": 38000000,
         "nacionalidade": "Itália"
     },
     "Yashin": {
@@ -501,7 +501,7 @@ const BANCO_LENDAS = {
             "velocidade": 11,
             "habilidade": 17
         },
-        "valor_mercado": 80000000,
+        "valor_mercado": 36000000,
         "nacionalidade": "Rússia"
     },
     "Puskas": {
@@ -519,7 +519,7 @@ const BANCO_LENDAS = {
             "velocidade": 15,
             "habilidade": 19
         },
-        "valor_mercado": 115000000,
+        "valor_mercado": 52000000,
         "nacionalidade": "Hungria"
     },
     "Charlton": {
@@ -537,7 +537,7 @@ const BANCO_LENDAS = {
             "velocidade": 13,
             "habilidade": 19
         },
-        "valor_mercado": 90000000,
+        "valor_mercado": 41000000,
         "nacionalidade": "Inglaterra"
     },
     "Best": {
@@ -555,7 +555,7 @@ const BANCO_LENDAS = {
             "velocidade": 18,
             "habilidade": 19
         },
-        "valor_mercado": 100000000,
+        "valor_mercado": 45000000,
         "nacionalidade": "Irlanda do Norte"
     },
     "Eto_o": {
@@ -573,7 +573,7 @@ const BANCO_LENDAS = {
             "velocidade": 17,
             "habilidade": 17
         },
-        "valor_mercado": 95000000,
+        "valor_mercado": 43000000,
         "nacionalidade": "Camarões"
     },
     "Weah": {
@@ -591,7 +591,7 @@ const BANCO_LENDAS = {
             "velocidade": 18,
             "habilidade": 17
         },
-        "valor_mercado": 90000000,
+        "valor_mercado": 41000000,
         "nacionalidade": "Libéria"
     },
     "Drogba_Lenda": {
@@ -609,7 +609,7 @@ const BANCO_LENDAS = {
             "velocidade": 15,
             "habilidade": 16
         },
-        "valor_mercado": 95000000,
+        "valor_mercado": 43000000,
         "nacionalidade": "Costa do Marfim"
     }
 };
@@ -628,7 +628,7 @@ function injetarLendasNoJogo(){
 
 function adicionarLendaAoMercado(nomeId){
     // Adiciona uma lenda específica aos Agentes Livres da sua liga
-    let liga = document.getElementById('gerenciar-liga-id')?.value || document.getElementById('sorteio-liga-id')?.value || prompt('Código da liga:');
+    let liga = document.getElementById('gerenciar-liga-id')?.value || document.getElementById('sorteio-liga-id')?.value || localStorage.getItem('treinadorLiga');
     if(!liga) return;
     let lenda = BANCO_LENDAS[nomeId];
     if(!lenda) return alert('Lenda não encontrada!');

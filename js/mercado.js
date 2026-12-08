@@ -918,92 +918,129 @@ window.recusarProposta = function(idAlvo, loginComprador, nomeAlvo) {
     }
 };
 
-window.aceitarProposta = async function(idAlvo, loginComprador, nomeAlvo) {
-    if(!confirm("Atenção! Deseja realmente bater o martelo e aceitar esta proposta?")) return;
-
+// Aceitar proposta (definição única): junta a checagem de saldo e os ramos
+// de empréstimo/troca da antiga #1 com a busca no banco inteiro da antiga #2.
+// O 3º argumento pode ser o nome (botão Aceitar) ou um número (contraproposta).
+window.aceitarProposta = async function(idAlvo, loginComprador, terceiroArg) {
     try {
-        const snapBanco = await db.ref('banco_global_times').once('value');
-        const banco = snapBanco.val();
-        const snapUsers = await db.ref(`ligas/${ligaLogada}/usuarios`).once('value');
-        const usuarios = snapUsers.val();
-        const snapProposta = await db.ref(`ligas/${ligaLogada}/mercado_propostas/${idAlvo}/${loginComprador}`).once('value');
-        const lance = snapProposta.val();
-
+        const snapProp = await db.ref(`ligas/${ligaLogada}/mercado_propostas/${idAlvo}/${loginComprador}`).once('value');
+        const lance = snapProp.val();
         if(!lance) return alert("Esta proposta já não existe mais.");
 
-        let comprador = usuarios[loginComprador];
-        let meuTime = dadosUsuario.timeAtual;
-        let timeComprador = lance.time_comprador;
+        // 3º arg número = valor custom da contraproposta; string (nome) = usa o lance.
+        let valorFinal = (typeof terceiroArg === 'number') ? terceiroArg : lance.valor_oferecido;
 
-        if(comprador.caixaClube < lance.valor_oferecido) {
+        const snapBanco = await db.ref('banco_global_times').once('value');
+        const banco = snapBanco.val() || {};
+        const snapUsers = await db.ref(`ligas/${ligaLogada}/usuarios`).once('value');
+        const usuarios = snapUsers.val() || {};
+
+        // Busca o jogador no banco inteiro (ele pode estar nos Agentes Livres).
+        let timeDoAlvo = null; let dadosDoAlvo = null;
+        for(let t in banco){
+            if(banco[t].jogadores && banco[t].jogadores[idAlvo]){ timeDoAlvo = t; dadosDoAlvo = banco[t].jogadores[idAlvo]; break; }
+        }
+        if(!dadosDoAlvo) return alert("Jogador não encontrado!");
+
+        // Trava de revenda: quem comprou dos livres fica 3 rodadas sem vender.
+        const snapCal = await db.ref(`ligas/${ligaLogada}/calendario`).once('value');
+        const rodadaAtual = (snapCal.val()||{}).rodadaAtual || 1;
+        if(dadosDoAlvo.travado_mercado_ate && dadosDoAlvo.travado_mercado_ate > rodadaAtual){
+            return alert(`Travado! ${dadosDoAlvo.nome} só pode ser vendido de novo a partir da rodada ${dadosDoAlvo.travado_mercado_ate}.`);
+        }
+
+        let comprador = usuarios[loginComprador];
+        if(!comprador || (comprador.caixaClube||0) < valorFinal) {
             return alert("O clube comprador não tem saldo suficiente para honrar esta proposta!");
         }
 
-        let dadosDoAlvo = banco[meuTime].jogadores[idAlvo];
-        let dadosTroca = lance.id_jogador_oferecido ? banco[timeComprador].jogadores[lance.id_jogador_oferecido] : null;
+        let timeComprador = lance.time_comprador;
+        let dadosTroca = lance.id_jogador_oferecido ? banco[timeComprador]?.jogadores?.[lance.id_jogador_oferecido] : null;
+        let ehLivres = timeDoAlvo && timeDoAlvo.startsWith('Agentes_Livres');
+
+        // Vendedor: o dono do time, ou quem liberou o jogador (livres).
+        let loginVendedor = null;
+        if(ehLivres && dadosDoAlvo.origem_livre) loginVendedor = dadosDoAlvo.origem_livre;
+        else loginVendedor = Object.keys(usuarios).find(u => usuarios[u].timeAtual === timeDoAlvo);
 
         let updates = {};
 
-        // 1. Dinheiro com transaction pra não duplicar
-        await db.ref(`ligas/${ligaLogada}/usuarios/${loginComprador}/caixaClube`).transaction(saldo => {
-          if(saldo===null) return saldo;
-          if(saldo < lance.valor_oferecido) { alert('Comprador sem saldo'); return; }
-          return saldo - lance.valor_oferecido;
-        });
-        await db.ref(`ligas/${ligaLogada}/usuarios/${userLogado}/caixaClube`).transaction(s => (s||0)+lance.valor_oferecido);
-        // remove do updates as 2 linhas de caixaClube
+        // Dinheiro: tira do comprador, paga o vendedor.
+        updates[`ligas/${ligaLogada}/usuarios/${loginComprador}/caixaClube`] = (comprador.caixaClube||0) - valorFinal;
+        if(loginVendedor && usuarios[loginVendedor]) {
+            updates[`ligas/${ligaLogada}/usuarios/${loginVendedor}/caixaClube`] = (usuarios[loginVendedor].caixaClube||0) + valorFinal;
+            usuarios[loginVendedor].total_vendas_valor = (usuarios[loginVendedor].total_vendas_valor||0) + valorFinal;
+            updates[`ligas/${ligaLogada}/usuarios/${loginVendedor}/total_vendas_valor`] = usuarios[loginVendedor].total_vendas_valor;
+        }
+        usuarios[loginComprador].total_compras = (usuarios[loginComprador].total_compras||0) + 1;
+        updates[`ligas/${ligaLogada}/usuarios/${loginComprador}/total_compras`] = usuarios[loginComprador].total_compras;
 
         // Limpa a mesa de leilão
-        updates[`ligas/${ligaLogada}/mercado_propostas/${idAlvo}`] = null;
+        let snapTodasProps = await db.ref(`ligas/${ligaLogada}/mercado_propostas/${idAlvo}`).once('value');
+        let todas = snapTodasProps.val()||{};
+        Object.keys(todas).forEach(l => updates[`ligas/${ligaLogada}/mercado_propostas/${idAlvo}/${l}`] = null);
         let idMsg = "msg_" + Date.now();
 
-        // 2. A Bifurcação: É compra ou aluguel?
-        if (lance.tipo_negocio === 'emprestimo') {
-            // 🤝 LÓGICA DE EMPRÉSTIMO
-
-            // Adiciona a "etiqueta de locação" na mala do jogador
+        // Bifurcação: empréstimo ou compra definitiva (livres só vendem).
+        if (lance.tipo_negocio === 'emprestimo' && !ehLivres) {
             dadosDoAlvo.status_emprestimo = {
-                time_origem: meuTime,
+                time_origem: timeDoAlvo,
                 rodadas_restantes: lance.duracao_rodadas
             };
-
-            updates[`banco_global_times/${meuTime}/jogadores/${idAlvo}`] = null;
+            updates[`banco_global_times/${timeDoAlvo}/jogadores/${idAlvo}`] = null;
             updates[`banco_global_times/${timeComprador}/jogadores/${idAlvo}`] = dadosDoAlvo;
-
-            // Registra no Cartório da Liga (Para o Motor P2P saber que tem que devolver depois)
             updates[`ligas/${ligaLogada}/emprestimos_ativos/${idAlvo}`] = {
                 jogador_id: idAlvo,
-                time_origem: meuTime,
+                time_origem: timeDoAlvo,
                 time_destino: timeComprador,
                 rodadas_restantes: lance.duracao_rodadas
             };
-
             updates[`ligas/${ligaLogada}/caixa_mensagens/${loginComprador}/${idMsg}`] = {
                 tipo: 'sucesso',
-                texto: `Sua proposta de EMPRÉSTIMO por ${nomeAlvo} foi ACEITA! Ele jogará por ${lance.duracao_rodadas} rodadas pelo seu clube.`,
+                texto: `Sua proposta de EMPRÉSTIMO por ${dadosDoAlvo.nome} foi ACEITA! Ele jogará por ${lance.duracao_rodadas} rodadas pelo seu clube.`,
                 data: new Date().toISOString()
             };
-
         } else {
-            // 💰 LÓGICA DE COMPRA DEFINITIVA (Padrão)
-            updates[`banco_global_times/${meuTime}/jogadores/${idAlvo}`] = null;
-            updates[`banco_global_times/${timeComprador}/jogadores/${idAlvo}`] = dadosDoAlvo;
+            // Venda definitiva: remove de TODOS os times antes de adicionar.
+            for(let tCheck in banco){
+                if(banco[tCheck].jogadores && banco[tCheck].jogadores[idAlvo]){
+                    updates[`banco_global_times/${tCheck}/jogadores/${idAlvo}`] = null;
+                }
+            }
+            let jogadorLimpo = {...dadosDoAlvo};
+            delete jogadorLimpo.origem_livre;
+            delete jogadorLimpo.time_origem;
+            delete jogadorLimpo.origem_olheiro;
+            delete jogadorLimpo.data_entrada_livre;
+            delete jogadorLimpo.data_descoberta;
+            updates[`banco_global_times/${timeComprador}/jogadores/${idAlvo}`] = jogadorLimpo;
 
             if(dadosTroca && lance.id_jogador_oferecido) {
                 updates[`banco_global_times/${timeComprador}/jogadores/${lance.id_jogador_oferecido}`] = null;
-                updates[`banco_global_times/${meuTime}/jogadores/${lance.id_jogador_oferecido}`] = dadosTroca;
+                updates[`banco_global_times/${timeDoAlvo}/jogadores/${lance.id_jogador_oferecido}`] = dadosTroca;
             }
 
             updates[`ligas/${ligaLogada}/caixa_mensagens/${loginComprador}/${idMsg}`] = {
                 tipo: 'sucesso',
-                texto: `A sua oferta de COMPRA por ${nomeAlvo} foi ACEITA! O jogador é seu em definitivo.`,
+                texto: `A sua oferta de COMPRA por ${dadosDoAlvo.nome} foi ACEITA! O jogador é seu em definitivo.`,
                 data: new Date().toISOString()
             };
         }
 
+        // Histórico
+        updates[`ligas/${ligaLogada}/historico_transferencias/${Date.now()}_${Math.floor(Math.random()*1000)}`] = {
+            jogador_nome: dadosDoAlvo.nome, jogador_id: idAlvo, time_origem: timeDoAlvo, time_destino: timeComprador, valor: valorFinal, tipo: lance.tipo_negocio === 'emprestimo' && !ehLivres ? 'emprestimo' : 'compra', data: new Date().toISOString()
+        };
+
         await db.ref().update(updates);
-        alert(lance.tipo_negocio === 'emprestimo' ? "🤝 Empréstimo Fechado! O dinheiro foi transferido." : "💰 Compra Confirmada! A papelada foi assinada.");
-        location.reload();
+        alert(lance.tipo_negocio === 'emprestimo' && !ehLivres ? "🤝 Empréstimo Fechado! O dinheiro foi transferido." : `✅ Vendido! ${dadosDoAlvo.nome} por ${formatarDinheiro(valorFinal)}`);
+        await db.ref(`ligas/${ligaLogada}/jornal/${Date.now()}`).set({
+          tipo: "mercado",
+          texto: `💰 MERCADO AGITADO! O ${timeComprador.replace(/_/g,' ')} comprou ${dadosDoAlvo.nome} do ${timeDoAlvo.replace(/_/g,' ')} por ${formatarDinheiro(valorFinal)}! A torcida foi à loucura!`,
+          time: timeComprador,
+          data: new Date().toISOString()
+        });
+        carregarMundo();
     } catch(e) {
         console.error(e);
         alert("Erro no servidor ao processar o contrato.");
@@ -1244,15 +1281,32 @@ window.confirmarEmprestimoFin = function(nomeCredor, maxCredor, taxaBase) {
 window.abrirContraProposta = function(idAlvo, loginComprador){
     let prop = propostasRecebidasGlobais.find(p=>p.id_alvo===idAlvo && p.login_comprador===loginComprador);
     let valorOriginal = prop? prop.valor : 0;
-    let novoValor = prompt(`Valor original: ${formatarDinheiro(valorOriginal)}\nDigite a CONTRAPROPOSTA maior:`, Math.round(valorOriginal*1.25));
-    if(!novoValor || parseInt(novoValor) <= valorOriginal) return alert("Tem que ser MAIOR que a original!");
-    db.ref(`ligas/${ligaLogada}/mercado_propostas/${idAlvo}/${userLogado}_contra_${Date.now()}`).set({
-        time_comprador: dadosUsuario.timeAtual,
-        valor_oferecido: parseInt(novoValor),
-        tipo_negocio: 'contraproposta',
-        data_proposta: new Date().toISOString(),
-        proposta_original_de: loginComprador
-    }).then(()=> alert("Contraproposta enviada!"));
+    let cx = document.createElement('div');
+    cx.id = 'modal-contraproposta';
+    cx.style.cssText = "position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:10005; display:flex; justify-content:center; align-items:center; padding:15px; box-sizing:border-box;";
+    cx.innerHTML = `<div style="background:#1a1a1a; width:100%; max-width:400px; border-radius:12px; border:2px solid #ff8c00; padding:20px; text-align:center; box-sizing:border-box;">
+        <h3 style="color:#ff8c00; margin-top:0;">Contraproposta</h3>
+        <p style="color:#ccc; font-size:14px;">Valor original: <strong>${formatarDinheiro(valorOriginal)}</strong><br>Digite uma contraproposta MAIOR:</p>
+        <input type="number" id="input-contraproposta" value="${Math.round(valorOriginal*1.25)}" style="width:100%; padding:10px; background:#111; border:1px solid #333; color:#fff; border-radius:4px; box-sizing:border-box;">
+        <div style="display:flex; gap:10px; margin-top:15px;">
+            <button id="btn-enviar-contra" style="flex:1; padding:10px; background:#ff8c00; color:#fff; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">Enviar</button>
+            <button id="btn-fechar-contra" style="flex:1; padding:10px; background:#333; color:#fff; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">Cancelar</button>
+        </div>
+    </div>`;
+    document.body.appendChild(cx);
+    document.getElementById('btn-fechar-contra').onclick = () => cx.remove();
+    document.getElementById('btn-enviar-contra').onclick = () => {
+        let novoValor = parseInt(document.getElementById('input-contraproposta').value);
+        if(!novoValor || novoValor <= valorOriginal) return alert("Tem que ser MAIOR que a original!");
+        cx.remove();
+        db.ref(`ligas/${ligaLogada}/mercado_propostas/${idAlvo}/${userLogado}_contra_${Date.now()}`).set({
+            time_comprador: dadosUsuario.timeAtual,
+            valor_oferecido: novoValor,
+            tipo_negocio: 'contraproposta',
+            data_proposta: new Date().toISOString(),
+            proposta_original_de: loginComprador
+        }).then(()=> alert("Contraproposta enviada!"));
+    };
 };
 
 // HISTÓRICO
@@ -1405,7 +1459,7 @@ window.abrirOpcoesMeuJogador = function(idJogador) {
             <p style="color:#ccc; font-size:14px; margin-bottom:20px;">Deseja colocar <strong>${j.nome}</strong> (OVR ${j.forca}) nos Agentes Livres?</p>
             <div style="text-align:left; background:#111; padding:10px; border-radius:6px; font-size:12px; color:#aaa; margin-bottom:20px;">
                 • Ele sairá do seu time imediatamente.<br>
-                • A Inteligência Artificial pode comprar ele pagando 50% do valor.<br>
+                • A Inteligência Artificial pode comprar ele pagando 70% do valor.<br>
                 • Você poderá fazer contra-propostas e negociar (até 80%).
             </div>
             <div style="display:flex; gap:10px;">
@@ -1644,54 +1698,3 @@ window.abrirContraProposta = function(idAlvo, loginComprador){
         });
     };
 };
-
-// Função aceitar com valor custom (para contra-proposta aceita)
-window.aceitarProposta = async function(idAlvo, loginComprador, valorCustom){
-    try{
-        let snapProp = await db.ref(`ligas/${ligaLogada}/mercado_propostas/${idAlvo}/${loginComprador}`).once('value');
-        let lance = snapProp.val();
-        if(!lance) return alert("Proposta não existe mais");
-        let valorFinal = valorCustom || lance.valor_oferecido;
-
-        // Busca dados
-        let snapBanco = await db.ref('banco_global_times').once('value');
-        let banco = snapBanco.val()||{};
-        let snapUsers = await db.ref(`ligas/${ligaLogada}/usuarios`).once('value');
-        let usuarios = snapUsers.val()||{};
-
-        let timeDoAlvo = null; let dadosDoAlvo = null;
-        for(let t in banco){
-            if(banco[t].jogadores && banco[t].jogadores[idAlvo]){ timeDoAlvo = t; dadosDoAlvo = banco[t].jogadores[idAlvo]; break; }
-        }
-        if(!dadosDoAlvo) return alert("Jogador não encontrado!");
-
-        let comprador = usuarios[loginComprador];
-        let updates = {};
-        // Remove de TODOS
-        for(let tCheck in banco){ if(banco[tCheck].jogadores && banco[tCheck].jogadores[idAlvo]){ updates[`banco_global_times/${tCheck}/jogadores/${idAlvo}`]=null; } }
-        updates[`banco_global_times/${lance.time_comprador}/jogadores/${idAlvo}`]=dadosDoAlvo;
-        // Dinheiro
-        if(comprador) updates[`ligas/${ligaLogada}/usuarios/${loginComprador}/caixaClube`] = (comprador.caixaClube||0)-valorFinal;
-        let loginVendedor = Object.keys(usuarios).find(u=> usuarios[u].timeAtual===timeDoAlvo);
-        if(loginVendedor) updates[`ligas/${ligaLogada}/usuarios/${loginVendedor}/caixaClube`] = (usuarios[loginVendedor].caixaClube||0)+valorFinal;
-        // Limpa propostas
-        let snapTodasProps = await db.ref(`ligas/${ligaLogada}/mercado_propostas/${idAlvo}`).once('value');
-        let todas = snapTodasProps.val()||{};
-        Object.keys(todas).forEach(l=> updates[`ligas/${ligaLogada}/mercado_propostas/${idAlvo}/${l}`]=null);
-        // Histórico
-        updates[`ligas/${ligaLogada}/historico_transferencias/${Date.now()}_${Math.floor(Math.random()*1000)}`] = {
-            jogador_nome: dadosDoAlvo.nome, jogador_id: idAlvo, time_origem: timeDoAlvo, time_destino: lance.time_comprador, valor: valorFinal, tipo: 'compra', data: new Date().toISOString()
-        };
-
-        await db.ref().update(updates);
-        alert(`✅ Vendido! ${dadosDoAlvo.nome} por ${formatarDinheiro(valorFinal)}`);
-        await db.ref(`ligas/${ligaLogada}/jornal/${Date.now()}`).set({
-          tipo: "mercado",
-          texto: `💰 MERCADO AGITADO! O ${lance.time_comprador.replace(/_/g,' ')} comprou ${dadosDoAlvo.nome} do ${timeDoAlvo.replace(/_/g,' ')} por ${formatarDinheiro(valorFinal)}! A torcida foi à loucura!`,
-          time: lance.time_comprador,
-          data: new Date().toISOString()
-        });
-        carregarMundo();
-    }catch(e){ console.error(e); alert("Erro: "+e.message); }
-};
-

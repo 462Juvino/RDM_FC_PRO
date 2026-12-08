@@ -9,7 +9,7 @@ if (!ligaLogada || !userLogado) {
     window.location.href = "index.html";
 }
 
-window.x1Audios = { torcidaM: new Audio(), torcidaV: new Audio(), hino: new Audio(), gol: new Audio(), fim: new Audio(), apito: new Audio() };
+window.x1Audios = { torcidaM: new Audio(), torcidaV: new Audio(), hino: new Audio(), gol: new Audio(), fim: new Audio() };
 
 
 let dadosUsuario = {};
@@ -403,7 +403,7 @@ async function carregarCentroDeTreinamento(meuTimeId) {
             }
 
             areaCT.innerHTML = `
-                <div id="msg-ct-info" style="color:#aaa; font-size:11px; margin-top:0; margin-bottom: 8px; text-align:center;">Duração: 8h. O jogador será desescalado e não jogará partidas oficiais neste período!</div>
+                <div id="msg-ct-info" style="color:#aaa; font-size:11px; margin-top:0; margin-bottom: 8px; text-align:center;">Duração: 8h. Custo: R$ 250.000. O jogador será desescalado e não jogará partidas oficiais neste período!</div>
                 <select id="ct-select-jog" style="width:100%; padding:8px; background:#111; border:1px solid #333; color:#fff; border-radius:4px; margin-bottom:5px; font-size:12px;">
                     ${optionsJ}
                 </select>
@@ -437,6 +437,14 @@ window.iniciarTreinoCT = async function() {
     let nomeJog = nomeCompletoTxt.includes(']') ? nomeCompletoTxt.substring(nomeCompletoTxt.indexOf(']') + 2) : nomeCompletoTxt;
 
     let fimTs = Date.now() + (8 * 60 * 60 * 1000);
+    const CUSTO_CT = 250000;
+    if((dadosUsuario.caixaClube||0) < CUSTO_CT){
+        let msgInfo = document.getElementById('msg-ct-info');
+        if(msgInfo) msgInfo.innerHTML = `<span style="color:#dc3545; font-weight:bold;">Sem grana! O treino custa R$ 250.000.</span>`;
+        return;
+    }
+    dadosUsuario.caixaClube = (dadosUsuario.caixaClube||0) - CUSTO_CT;
+    await db.ref(`ligas/${ligaLogada}/usuarios/${userLogado}/caixaClube`).set(dadosUsuario.caixaClube);
 
     // Efeito Visual de Carregamento sem alerts
     areaCT.innerHTML = `<div style="text-align:center; padding: 20px; color:#007bff; font-weight:bold;">Equipando CT... 🏃‍♂️💨</div>`;
@@ -475,10 +483,13 @@ window.concluirTreinoCT = async function(idJog, atributo, meuTimeId) {
             return;
         }
 
-        if (!j.atributos) j.atributos = {ataque:60, defesa:60, forca:60, velocidade:60, habilidade:60};
+        let ehProCT = j.pro_player || (j.nome||'').includes('(PRO)');
+        let padraoCT = ehProCT ? 60 : 7;
+        let tetoCT = ehProCT ? 99 : 20;
+        if (!j.atributos) j.atributos = {ataque:padraoCT, defesa:padraoCT, forca:padraoCT, velocidade:padraoCT, habilidade:padraoCT};
 
-        let valAtual = j.atributos[atributo] || 60;
-        if (valAtual < 99) j.atributos[atributo] = valAtual + 1;
+        let valAtual = j.atributos[atributo] || padraoCT;
+        if (valAtual < tetoCT) j.atributos[atributo] = valAtual + 1;
 
         j.valor_mercado = (j.valor_mercado || 1000000) + 500000;
 
@@ -1764,13 +1775,14 @@ const torcidaAmbiente = new Audio();
 function iniciarSomAmbiente(nomeDoTime) {
     if (somAmbienteIniciado || !nomeDoTime || nomeDoTime === "Sem Clube") return;
 
-    // Caminhos corrigidos para refletir os nomes reais dos arquivos no seu GitHub!
-    hinoAmbiente.src = `sounds/${nomeDoTime}_Hino.mp3`;
-    hinoAmbiente.onerror = () => { hinoAmbiente.src = 'sounds/hino_generico.mp3'; };
+    // Usa o mapa de mídia: montar o nome direto do time gera arquivos que
+    // não existem (ex.: Atletico-MG_Hino.mp3). O fallback genérico existe.
+    hinoAmbiente.src = (typeof getHino === 'function') ? getHino(nomeDoTime) : 'sounds/gol_generico.mp3';
+    hinoAmbiente.onerror = () => { hinoAmbiente.src = 'sounds/gol_generico.mp3'; };
     hinoAmbiente.volume = 0.05;
     hinoAmbiente.loop = true;
 
-    torcidaAmbiente.src = `sounds/${nomeDoTime}_torcida.mp3`;
+    torcidaAmbiente.src = (typeof getTorcida === 'function') ? getTorcida(nomeDoTime) : 'sounds/torcida_generica.mp3';
     torcidaAmbiente.onerror = () => { torcidaAmbiente.src = 'sounds/torcida_generica.mp3'; };
     torcidaAmbiente.volume = 0.02;
     torcidaAmbiente.loop = true;
@@ -2200,8 +2212,25 @@ window.enviarDesafioX1 = async function() {
 
     if (!oponente) return mostrarAvisoEleganteDash("Selecione um oponente!", "#dc3545", "⚔️");
 
-    let forcaM = arenaDadosGlobais.times[meuTime].forca_base || 500;
-    let forcaV = arenaDadosGlobais.times[oponente].forca_base || 500;
+    // forca_base é 0 em todos os times da base: calcula do 11 titular real.
+    let forcaDoXI = (timeId) => {
+        let elenco = arenaDadosGlobais.times[timeId]?.jogadores || {};
+        let dono = Object.values(arenaDadosGlobais.usuarios || {}).find(u => u.timeAtual === timeId);
+        let ids = (dono?.titulares || []).filter(Boolean);
+        let lista = ids.length >= 11 ? ids.map(id => elenco[id]).filter(Boolean)
+            : Object.values(elenco).map((j, i) => ({...j, id: Object.keys(elenco)[i]}))
+                .sort((a, b) => {
+                    let sa = (a.atributos?.ataque||0)+(a.atributos?.defesa||0)+(a.atributos?.forca||0)+(a.atributos?.velocidade||0)+(a.atributos?.habilidade||0);
+                    let sb = (b.atributos?.ataque||0)+(b.atributos?.defesa||0)+(b.atributos?.forca||0)+(b.atributos?.velocidade||0)+(b.atributos?.habilidade||0);
+                    return sb - sa;
+                }).slice(0, 11);
+        return lista.reduce((s, j) => {
+            let at = j.atributos || {};
+            return s + (at.ataque||0)+(at.defesa||0)+(at.forca||0)+(at.velocidade||0)+(at.habilidade||0);
+        }, 0) || 500;
+    };
+    let forcaM = forcaDoXI(meuTime);
+    let forcaV = forcaDoXI(oponente);
 
     let isOponenteIA = true;
     for (let k in arenaDadosGlobais.usuarios) {
@@ -2279,6 +2308,8 @@ window.enviarDesafioX1 = async function() {
             txtFim = (venci ? `O passe de ${apostaValidada.dados_adv.nome} agora é seu! (Taxa da Arena: R$ 5.000)` : `Adeus! O seu jogador ${apostaValidada.dados_meu.nome} fez as malas. (Taxa da Arena: R$ 5.000)`);
         }
 
+        // Liquida AGORA: o resultado já foi simulado; a transmissão é só visual.
+        await liquidarApostaX1IA(apostaValidada, venci, empate, meuTime, oponente);
         reproduzirTransmissaoX1(meuTime, oponente, sim.linha, sim.golsM, sim.golsV, venci, txtFim, true, apostaValidada);
     } else {
         // P2P HUMAN
@@ -2338,6 +2369,7 @@ window.iniciarTransmissaoX1 = async function(id) {
         let updates = {};
         updates[`ligas/${ligaLogada}/x1_desafios/${id}`] = d;
 
+        let empateX1 = d.golsM === d.golsV;
         let vitoriaMandante = d.golsM > d.golsV;
         let loginM = Object.keys(arenaDadosGlobais.usuarios).find(k => arenaDadosGlobais.usuarios[k].timeAtual === mandante);
         let loginV = Object.keys(arenaDadosGlobais.usuarios).find(k => arenaDadosGlobais.usuarios[k].timeAtual === visitante);
@@ -2346,7 +2378,13 @@ window.iniciarTransmissaoX1 = async function(id) {
         let cxV = arenaDadosGlobais.usuarios[loginV]?.caixaClube || 0;
         let taxaCobrada = 5000;
 
-        if (d.tipo === 'dinheiro') {
+        if (empateX1) {
+            // Empate: aposta anulada, ninguém ganha nada e ninguém perde jogador.
+            // Cada um paga só a taxa da Arena (R$ 5.000). Antes o visitante
+            // levava a aposta em dinheiro e roubava o jogador no empate.
+            if(loginM) updates[`ligas/${ligaLogada}/usuarios/${loginM}/caixaClube`] = cxM - taxaCobrada;
+            if(loginV) updates[`ligas/${ligaLogada}/usuarios/${loginV}/caixaClube`] = cxV - taxaCobrada;
+        } else if (d.tipo === 'dinheiro') {
             if (vitoriaMandante) {
                 if(loginM) updates[`ligas/${ligaLogada}/usuarios/${loginM}/caixaClube`] = cxM + d.valor - taxaCobrada;
                 if(loginV) updates[`ligas/${ligaLogada}/usuarios/${loginV}/caixaClube`] = cxV - d.valor - taxaCobrada;
@@ -2390,6 +2428,35 @@ window.iniciarTransmissaoX1 = async function(id) {
 
     reproduzirTransmissaoX1(mandante, visitante, d.linhaDoTempo, d.golsM, d.golsV, isVitoriaMinha, txtFim, false, {});
 };
+
+// Liquidação da aposta X1 contra a IA, no início do duelo (D7).
+async function liquidarApostaX1IA(apostaValidada, venci, empate, mandante, visitante) {
+    let updates = {};
+    let taxaFinal = empate ? 10000 : (apostaValidada.taxa || 5000);
+    if (empate) {
+        updates[`ligas/${ligaLogada}/usuarios/${userLogado}/caixaClube`] = (dadosUsuario.caixaClube || 0) - taxaFinal;
+    } else if (apostaValidada.tipo === 'dinheiro') {
+        let v = apostaValidada.valor;
+        if (venci) updates[`ligas/${ligaLogada}/usuarios/${userLogado}/caixaClube`] = (dadosUsuario.caixaClube || 0) + v - taxaFinal;
+        else updates[`ligas/${ligaLogada}/usuarios/${userLogado}/caixaClube`] = (dadosUsuario.caixaClube || 0) - v - taxaFinal;
+        if (venci) updates[`ligas/${ligaLogada}/usuarios/${userLogado}/tickets_liberacao`] = (dadosUsuario.tickets_liberacao||0)+1;
+    } else {
+        updates[`ligas/${ligaLogada}/usuarios/${userLogado}/caixaClube`] = (dadosUsuario.caixaClube || 0) - taxaFinal;
+        if (venci) {
+            updates[`banco_global_times/${visitante}/jogadores/${apostaValidada.id_adv}`] = null;
+            updates[`banco_global_times/${mandante}/jogadores/${apostaValidada.id_adv}`] = apostaValidada.dados_adv;
+        } else {
+            updates[`banco_global_times/${mandante}/jogadores/${apostaValidada.id_meu}`] = null;
+            updates[`banco_global_times/${visitante}/jogadores/${apostaValidada.id_meu}`] = apostaValidada.dados_meu;
+        }
+        if (venci) updates[`ligas/${ligaLogada}/usuarios/${userLogado}/tickets_liberacao`] = (dadosUsuario.tickets_liberacao||0)+1;
+    }
+    await db.ref().update(updates);
+    // Mantém o caixa em memória coerente com o banco.
+    if(updates[`ligas/${ligaLogada}/usuarios/${userLogado}/caixaClube`] !== undefined){
+        dadosUsuario.caixaClube = updates[`ligas/${ligaLogada}/usuarios/${userLogado}/caixaClube`];
+    }
+}
 
 function reproduzirTransmissaoX1(mandante, visitante, linhaTempo, golsM_final, golsV_final, venci, txtFim, isIADuel, apostaValidadaIA) {
     let modal = document.getElementById('modal-arena-x1');
@@ -2450,7 +2517,6 @@ function reproduzirTransmissaoX1(mandante, visitante, linhaTempo, golsM_final, g
     window.x1Audios.torcidaV.src = getTorcida(visitante);
     window.x1Audios.gol.src = 'sounds/gol_generico.mp3';
     window.x1Audios.fim.src = 'sounds/final_do_jogo.mp3';
-    window.x1Audios.apito.src = 'sounds/apito_arbitro.mp3';
 
     window.x1Audios.torcidaM.loop = true; window.x1Audios.torcidaV.loop = true;
     window.x1Audios.torcidaM.play().catch(()=>{}); window.x1Audios.torcidaV.play().catch(()=>{});
@@ -2458,7 +2524,6 @@ function reproduzirTransmissaoX1(mandante, visitante, linhaTempo, golsM_final, g
     let somTorcidaM = window.x1Audios.torcidaM;
     let somTorcidaV = window.x1Audios.torcidaV;
     let somGol = window.x1Audios.gol;
-    let somApito = window.x1Audios.apito;
     let somFim = window.x1Audios.fim;
     let canalHino = window.x1Audios.hino; // Unificado
 
@@ -2496,7 +2561,6 @@ function reproduzirTransmissaoX1(mandante, visitante, linhaTempo, golsM_final, g
 
         let velo = window.velocidadeSimulacao || 1;
 
-        if (velo === 1 && lance.tipo === 'inicio') somApito.play().catch(()=>{});
 
         // ⚽ GOL MANDANTE
         if (lance.tipo === 'gol_m') {
@@ -2586,33 +2650,9 @@ function reproduzirTransmissaoX1(mandante, visitante, linhaTempo, golsM_final, g
                 }, 1500);
             }
 
-            // Gravação no Banco (Para combates contra IA)
-            if (isIADuel && apostaValidadaIA) {
-                let updates = {};
-                let taxaFinal = empateFim ? 10000 : (apostaValidadaIA.taxa || 5000);
-
-                if (empateFim) {
-                    updates[`ligas/${ligaLogada}/usuarios/${userLogado}/caixaClube`] = (dadosUsuario.caixaClube || 0) - taxaFinal;
-                } else if (apostaValidadaIA.tipo === 'dinheiro') {
-                    let v = apostaValidadaIA.valor;
-                    if (venci) updates[`ligas/${ligaLogada}/usuarios/${userLogado}/caixaClube`] = (dadosUsuario.caixaClube || 0) + v - taxaFinal;
-                    else updates[`ligas/${ligaLogada}/usuarios/${userLogado}/caixaClube`] = (dadosUsuario.caixaClube || 0) - v - taxaFinal;
-                    // Vitória contra IA também dá ticket
-                    if (venci) updates[`ligas/${ligaLogada}/usuarios/${userLogado}/tickets_liberacao`] = (dadosUsuario.tickets_liberacao||0)+1;
-                } else {
-                    updates[`ligas/${ligaLogada}/usuarios/${userLogado}/caixaClube`] = (dadosUsuario.caixaClube || 0) - taxaFinal;
-                    if (venci) {
-                        updates[`banco_global_times/${visitante}/jogadores/${apostaValidadaIA.id_adv}`] = null;
-                        updates[`banco_global_times/${mandante}/jogadores/${apostaValidadaIA.id_adv}`] = apostaValidadaIA.dados_adv;
-                    } else {
-                        updates[`banco_global_times/${mandante}/jogadores/${apostaValidadaIA.id_meu}`] = null;
-                        updates[`banco_global_times/${visitante}/jogadores/${apostaValidadaIA.id_meu}`] = apostaValidadaIA.dados_meu;
-                    }
-                    // Vitória contra IA também dá ticket
-                    if (venci) updates[`ligas/${ligaLogada}/usuarios/${userLogado}/tickets_liberacao`] = (dadosUsuario.tickets_liberacao||0)+1;
-                }
-                await db.ref().update(updates);
-            }
+            // A aposta contra a IA já foi liquidada no início do duelo
+            // (liquidarApostaX1IA): o resultado existe antes da transmissão,
+            // então fechar a página no meio não pode anular a derrota.
 
             let corBg = empateFim ? 'rgba(255,140,0,0.3)' : (venci ? 'rgba(0,184,83,0.3)' : 'rgba(220,53,69,0.3)');
             let corBorda = empateFim ? '#ff8c00' : (venci ? 'var(--verde-campo)' : '#dc3545');
@@ -3191,14 +3231,14 @@ window.melhorarNivelFisio = async function(){
   let nivel = eu.fisioterapia_nivel||0;
   let prox = window.fisioConfig[nivel+1];
   if(!prox) return;
-  if((eu.tickets||0) < prox.upgradeTickets) return alert(`Faltam tickets! Precisa ${prox.upgradeTickets}`);
+  if((eu.tickets_liberacao||0) < prox.upgradeTickets) return alert(`Faltam tickets! Precisa ${prox.upgradeTickets}`);
   if((eu.caixaClube||0) < prox.upgradeDinheiro) return alert(`Falta dinheiro! Precisa R$ ${prox.upgradeDinheiro.toLocaleString('pt-BR')}`);
 
   if(!confirm(`Confirmar upgrade para ${prox.nome}?\nCusto: ${prox.upgradeTickets} tickets ${prox.upgradeDinheiro>0?`+ R$ ${prox.upgradeDinheiro.toLocaleString('pt-BR')}`:''}\nBenefício: ${prox.slots} jogadores, ${prox.tempo/60000}min por fadiga`)) return;
 
   await db.ref(`ligas/${ligaLogada}/usuarios/${userLogado}`).update({
     fisioterapia_nivel: nivel+1,
-    tickets: (eu.tickets||0) - prox.upgradeTickets,
+    tickets_liberacao: (eu.tickets_liberacao||0) - prox.upgradeTickets,
     caixaClube: (eu.caixaClube||0) - prox.upgradeDinheiro
   });
   // Jornal com upgrade

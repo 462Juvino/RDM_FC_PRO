@@ -46,29 +46,39 @@ function processarAuth() {
 }
 
 // 3. VALIDA O USUÁRIO NO BANCO DE DADOS
-function fazerLoginUsuario(liga, usuario) {
-    db.ref(`ligas/${liga}/usuarios/${usuario}`).once('value').then(snapshot => {
+async function fazerLoginUsuario(liga, usuario) {
+    try {
+        // Garante a sessão anônima (UID) antes de qualquer leitura/escrita,
+        // senão as regras do banco negam o acesso.
+        let anon = await garantirSessaoAnonima();
+        const snapshot = await db.ref(`ligas/${liga}/usuarios/${usuario}`).once('value');
         if (snapshot.exists()) {
+            // Migração: conta antiga sem UID passa a carregar o UID anônimo
+            // deste aparelho, virando o "dono" dela nas regras do banco.
+            let dados = snapshot.val() || {};
+            if (anon && !dados.uid) {
+                await db.ref(`ligas/${liga}/usuarios/${usuario}/uid`).set(anon.uid);
+            }
             // Salva na memória do dispositivo para não precisar digitar de novo
             localStorage.setItem('treinadorLiga', liga);
             localStorage.setItem('treinadorUsuario', usuario);
-            
+
             // Redireciona para o jogo
             window.location.href = "dashboard.html";
         } else {
             alert("Acesso Negado: Liga ou Usuário não encontrados no sistema.");
-            
+
             // Se falhou, limpa a memória caso tenha dados antigos errados
             localStorage.removeItem('treinadorLiga');
             localStorage.removeItem('treinadorUsuario');
-            
+
             document.getElementById('msg-loading').style.display = 'none';
             document.getElementById('form-box').style.display = 'block';
         }
-    }).catch(erro => {
+    } catch(erro) {
         alert("Erro ao conectar ao banco de dados.");
         console.error(erro);
-    });
+    }
 }
 
 // 4. FUNÇÃO DE SAIR (Adicione isso no seu dashboard.html e admin.html depois)
@@ -92,7 +102,7 @@ function mudarAba(aba) {
 }
 
 // AUTO-CADASTRO DO TREINADOR
-function registrarNovoTreinador() {
+async function registrarNovoTreinador() {
     const liga = document.getElementById('cad-liga').value.trim().toUpperCase();
     const login = document.getElementById('cad-usuario').value.trim().toLowerCase().replace(/\s/g, '');
     const nome = document.getElementById('cad-nome').value.trim();
@@ -100,65 +110,22 @@ function registrarNovoTreinador() {
     if (!liga || !login || !nome) return alert("Preencha todos os campos para se cadastrar!");
 
     // 1. Verifica se a liga existe primeiro
-    db.ref(`ligas/${liga}`).once('value').then(snap => {
+    db.ref(`ligas/${liga}`).once('value').then(async snap => {
         if (!snap.exists()) return alert("Essa Liga não existe! Verifique o código com o Administrador.");
 
         // 2. Verifica se o usuário já existe
-        db.ref(`ligas/${liga}/usuarios/${login}`).once('value').then(userSnap => {
+        db.ref(`ligas/${liga}/usuarios/${login}`).once('value').then(async userSnap => {
             if (userSnap.exists()) return alert("Esse login já está em uso nesta liga. Escolha outro!");
 
-            // 3. Cria o usuário e loga automaticamente
+            // 3. Cria o usuário e loga automaticamente, já com o UID anônimo
+            // deste aparelho gravado (é ele que prova a propriedade nas regras).
+            let anon = await garantirSessaoAnonima();
             db.ref(`ligas/${liga}/usuarios/${login}`).set({
                 nome: nome,
                 timeAtual: "Sem Clube",
                 caixaClube: 50000000,
-                tierMetas: 3
-            }).then(() => {
-                alert("Conta criada com sucesso! Entrando no jogo...");
-                fazerLoginUsuario(liga, login);
-            });
-        });
-    });
-}
-
-// ========================================================
-// CONTROLE DAS ABAS DE LOGIN/CADASTRO
-// ========================================================
-function mudarAba(aba) {
-    document.getElementById('box-login').style.display = aba === 'login' ? 'block' : 'none';
-    document.getElementById('box-cadastro').style.display = aba === 'cadastro' ? 'block' : 'none';
-
-    document.getElementById('tab-login').style.color = aba === 'login' ? 'var(--verde-campo)' : '#888';
-    document.getElementById('tab-login').style.borderBottomColor = aba === 'login' ? 'var(--verde-campo)' : 'transparent';
-
-    document.getElementById('tab-cadastro').style.color = aba === 'cadastro' ? 'var(--verde-campo)' : '#888';
-    document.getElementById('tab-cadastro').style.borderBottomColor = aba === 'cadastro' ? 'var(--verde-campo)' : 'transparent';
-}
-
-// ========================================================
-// AUTO-CADASTRO DO TREINADOR
-// ========================================================
-function registrarNovoTreinador() {
-    const liga = document.getElementById('cad-liga').value.trim().toUpperCase();
-    const login = document.getElementById('cad-usuario').value.trim().toLowerCase().replace(/\s/g, '');
-    const nome = document.getElementById('cad-nome').value.trim();
-
-    if (!liga || !login || !nome) return alert("Preencha todos os campos para se cadastrar!");
-
-    // 1. Verifica se a liga existe primeiro
-    db.ref(`ligas/${liga}`).once('value').then(snap => {
-        if (!snap.exists()) return alert("Essa Liga não existe! Verifique o código com o Administrador.");
-
-        // 2. Verifica se o usuário já existe
-        db.ref(`ligas/${liga}/usuarios/${login}`).once('value').then(userSnap => {
-            if (userSnap.exists()) return alert("Esse login já está em uso nesta liga. Escolha outro!");
-
-            // 3. Cria o usuário e loga automaticamente
-            db.ref(`ligas/${liga}/usuarios/${login}`).set({
-                nome: nome,
-                timeAtual: "Sem Clube",
-                caixaClube: 50000000,
-                tierMetas: 3
+                tierMetas: 3,
+                uid: anon ? anon.uid : null
             }).then(() => {
                 alert("Conta criada com sucesso! Entrando no jogo...");
                 fazerLoginUsuario(liga, login);

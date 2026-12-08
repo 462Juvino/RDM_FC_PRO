@@ -61,8 +61,15 @@ async function verificarEConquistar(){
   if((u.streak||0) >= 7) unlock('streak_7_dias');
   if((u.total_vendas_valor||0) >= 10000000) unlock('venda_10m');
   if((u.total_compras||0) >= 10) unlock('comprou_10');
-  if(u.pro_player_id) unlock('pro_criado');
-  if(meuProPlayer && (meuProPlayer.ovr||0) >= 10) unlock('pro_ovr10');
+  if(meuProPlayer) unlock('pro_criado');
+  // OVR do PRO na escala normal (1-13): ovr_final é a soma (~300), divide por 30.
+  let proOvrNormal = 0;
+  if(meuProPlayer){
+    let somaPro = meuProPlayer.ovr_final ? meuProPlayer.ovr_final
+      : ((meuProPlayer.atributos_base?.ataque||0)+(meuProPlayer.atributos_base?.defesa||0)+(meuProPlayer.atributos_base?.forca||0)+(meuProPlayer.atributos_base?.velocidade||0)+(meuProPlayer.atributos_base?.habilidade||0));
+    proOvrNormal = somaPro / 30;
+  }
+  if(proOvrNormal >= 10) unlock('pro_ovr10');
   if((u.titulos_serie_a||0) >= 1) unlock('campeao_a');
   if((u.titulos_copa||0) >= 1) unlock('campeao_copa');
   if((u.maior_goleada||0) >= 4) unlock('goleada');
@@ -302,7 +309,7 @@ function salvarProPlayer(isNovo) {
         const pos = document.getElementById('pro-posicao').value;
         if (!nome) return alert("Dê um nome para a sua promessa!");
 
-        objAtualizacao = { nome: nome, posicao: pos, criador: userLogado, atributos_base: atributosBase, status: "avaliando", ajuste_concluido: false };
+        objAtualizacao = { nome: nome, posicao: pos, criador: userLogado, criadorUid: (auth.currentUser && auth.currentUser.uid) || null, atributos_base: atributosBase, status: "avaliando", ajuste_concluido: false };
     } else {
         let qtdVotos = meuProPlayer.avaliacoes ? Object.keys(meuProPlayer.avaliacoes).length : 0;
         if (qtdVotos >= 3) {
@@ -316,6 +323,76 @@ function salvarProPlayer(isNovo) {
         alert("Atleta registrado com sucesso!");
     });
 }
+
+// ========================================================
+// 2.5 SINO DE NOTIFICAÇÕES (perfil.html não carrega motor.js,
+// onde vivem toggleNotificacoes/carregarNotificacoesGlobais)
+// ========================================================
+let dropdownAberto = false;
+let isFallback = false;
+function toggleNotificacoes() {
+    dropdownAberto = !dropdownAberto;
+    const drop = document.getElementById('dropdown-notificacoes');
+    if(drop) drop.style.display = dropdownAberto ? 'block' : 'none';
+}
+async function carregarNotificacoesGlobais() {
+    let badge = document.getElementById('badge-notificacao');
+    let lista = document.getElementById('lista-notificacoes-drop');
+    if(!badge || !lista) return;
+    db.ref(`ligas/${ligaLogada}`).on('value', async snapLiga => {
+        const ligaDados = snapLiga.val();
+        if(!ligaDados) return;
+        let countNotif = 0;
+        let htmlNotif = "";
+        if (ligaDados.pro_players) {
+            let avaliacoesFaltando = 0;
+            for (let dono in ligaDados.pro_players) {
+                if (dono === userLogado) continue;
+                let p = ligaDados.pro_players[dono];
+                if (!p.avaliacoes || !p.avaliacoes[userLogado]) avaliacoesFaltando++;
+            }
+            if (avaliacoesFaltando > 0) {
+                countNotif++;
+                htmlNotif += `<div onclick="window.location.href='perfil.html'" style="background: #1a1a1a; padding: 10px; border-radius: 4px; border-left: 3px solid #00b853; cursor: pointer;"><strong style="color:#00b853; font-size:12px;">Olheiro Comunitário</strong><br><span style="color:#ccc; font-size:11px;">Você tem ${avaliacoesFaltando} promessa(s) para avaliar.</span></div>`;
+            }
+        }
+        if (ligaDados.mercado_propostas) {
+            let meuTimeId = ligaDados.usuarios && ligaDados.usuarios[userLogado] ? ligaDados.usuarios[userLogado].timeAtual : null;
+            if (meuTimeId && meuTimeId !== "Sem Clube") {
+                const snapMeuTime = await db.ref(`banco_global_times/${meuTimeId}/jogadores`).once('value');
+                const meusJogadores = snapMeuTime.val() || {};
+                let propostasRecebidas = 0;
+                for (let idJogador in ligaDados.mercado_propostas) {
+                    if (meusJogadores[idJogador]) propostasRecebidas += Object.keys(ligaDados.mercado_propostas[idJogador]).length;
+                }
+                if (propostasRecebidas > 0) {
+                    countNotif++;
+                    htmlNotif += `<div onclick="window.location.href='mercado.html'" style="background: #1a1a1a; padding: 10px; border-radius: 4px; border-left: 3px solid #ff8c00; cursor: pointer; margin-top: 5px;"><strong style="color:#ff8c00; font-size:12px;">Mercado da Bola</strong><br><span style="color:#ccc; font-size:11px;">O seu clube recebeu ${propostasRecebidas} oferta(s)!</span></div>`;
+                }
+            }
+        }
+        if (ligaDados.caixa_mensagens && ligaDados.caixa_mensagens[userLogado]) {
+            let msgs = ligaDados.caixa_mensagens[userLogado];
+            for (let m in msgs) {
+                let msg = msgs[m];
+                countNotif++;
+                let cor = msg.tipo === 'sucesso' ? '#00b853' : '#dc3545';
+                htmlNotif += `<div onclick="marcarMensagemLida('${m}')" style="background: #1a1a1a; padding: 10px; border-radius: 4px; border-left: 3px solid ${cor}; cursor: pointer; margin-top: 5px;"><strong style="color:${cor}; font-size:12px;">Retorno do Mercado</strong><br><span style="color:#ccc; font-size:11px;">${msg.texto}</span><div style="text-align:right; margin-top:4px;"><small style="color:#666;">Clique para apagar aviso</small></div></div>`;
+            }
+        }
+        if (countNotif > 0) {
+            if(!isFallback){ badge.style.display = 'block'; badge.innerText = countNotif; }
+            lista.innerHTML = htmlNotif;
+        } else {
+            if(!isFallback){ badge.style.display = 'none'; }
+            lista.innerHTML = isFallback? '' : `<span style="color:#888; font-size:12px;">Nenhuma novidade.</span>`;
+        }
+    });
+}
+window.marcarMensagemLida = function(idMsg) {
+    db.ref(`ligas/${ligaLogada}/caixa_mensagens/${userLogado}/${idMsg}`).remove();
+};
+window.addEventListener('DOMContentLoaded', () => { carregarNotificacoesGlobais(); });
 
 // ========================================================
 // 3. COMUNIDADE: AVALIAÇÃO DETALHADA (MODAL)

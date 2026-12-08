@@ -17,9 +17,23 @@ const db = firebase.database();
 const auth = firebase.auth();
 auth.onAuthStateChanged(user => {
   if(!user &&!localStorage.getItem('treinadorUsuario')){
-    window.location.href="index.html";
+    let caminho = window.location.pathname || '';
+    let naTelaLogin = caminho.endsWith('index.html') || caminho.endsWith('/') || caminho.endsWith('/RDM_FC_PRO');
+    if(!naTelaLogin){
+      window.location.href="index.html";
+    }
   }
 });
+
+// Sessão anônima gratuita do Firebase Auth: todo treinador ganha um UID
+// ao abrir o app, sem senha e sem custo. O UID é gravado no nó do usuário
+// (ligas/<liga>/usuarios/<login>/uid) e as regras do banco usam ele para
+// saber quem é o dono de cada conta.
+function garantirSessaoAnonima(){
+  if(auth.currentUser) return Promise.resolve(auth.currentUser);
+  return auth.signInAnonymously().then(cred => cred.user).catch(() => null);
+}
+garantirSessaoAnonima();
 // ========================================================
 // REFINAMENTO VISUAL GLOBAL: CABEÇALHO FINO E DELICADO
 // ========================================================

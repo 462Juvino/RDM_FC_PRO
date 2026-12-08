@@ -25,9 +25,11 @@ function carregarProPlayers() {
         if (dados) {
             for (let criador in dados) {
                 let p = dados[criador];
-                // Pega o OVR final (ou calcula o base caso ainda não tenha sido avaliado)
+                // OVR na mesma escala 0-100 dos convidados (média dos 5 atributos).
+                // A soma (~300) valia 4x um convidado e quebrava o sorteio.
                 let forcaBase = p.atributos_base.ataque + p.atributos_base.defesa + p.atributos_base.forca + p.atributos_base.velocidade + p.atributos_base.habilidade;
                 let forcaFinal = p.ovr_final ? p.ovr_final : forcaBase;
+                forcaFinal = Math.round(forcaFinal / 5);
 
                 proPlayersDB.push({
                     id: criador,
@@ -90,7 +92,7 @@ function adicionarConvidado() {
     jogadoresSelecionados.push({
         id: "CONV_" + Math.random().toString(36).substr(2, 9),
         nome: "(Convidado) " + nomeConvidado,
-        ovr: 75, // OVR Médio Padrão de Balanceamento
+        ovr: 60, // OVR Médio Padrão de Balanceamento (mesma escala do PRO)
         tipo: 'CONVIDADO'
     });
 

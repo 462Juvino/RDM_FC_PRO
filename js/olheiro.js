@@ -379,8 +379,12 @@ async function resgatarLendaOlheiro(){
     let lenda = BANCO_LENDAS[ativo.lendaId];
     if(!lenda) return mostrarAvisoOlheiro('Lenda não encontrada no banco de dados!', "#dc3545", "❌");
 
+    // A chave do jogador é calculada UMA vez: o leilao_ate abaixo precisa
+    // cair no MESMO jogador (dois Date.now() geravam chaves diferentes e
+    // criavam um nó fantasma só com leilao_ate).
+    let chaveLenda = `${ativo.lendaId}_LENDA_${Date.now()}`;
     await db.ref().update({
-        [`banco_global_times/Agentes_Livres_${ligaLogada}/jogadores/${ativo.lendaId}_LENDA_${Date.now()}`]: {
+        [`banco_global_times/Agentes_Livres_${ligaLogada}/jogadores/${chaveLenda}`]: {
           ...lenda,
             nome: lenda.nome + (lenda.nome.includes('(Lenda)')?'':' (Lenda)'),
             valor_mercado: lenda.valor_mercado,
@@ -394,7 +398,7 @@ async function resgatarLendaOlheiro(){
 
     mostrarAvisoOlheiro(`⭐ ${lenda.nome} foi liberado nos Agentes Livres!<br><br>Corra na aba de Mercado para contratá-lo antes dos outros treinadores.`, "gold", "🎉");
 
-    db.ref(`banco_global_times/Agentes_Livres_${ligaLogada}/jogadores/${ativo.lendaId}_LENDA_${Date.now()}/leilao_ate`).set(Date.now()+5*60*1000);
+    db.ref(`banco_global_times/Agentes_Livres_${ligaLogada}/jogadores/${chaveLenda}/leilao_ate`).set(Date.now()+5*60*1000);
     if(olheiroInterval){ clearInterval(olheiroInterval); olheiroInterval=null; }
     carregarOlheiro();
 }

@@ -12,7 +12,13 @@ let slotSelecionado = null;
 let slotSelecionadoSigla = null;
 let indiceSlotGlobal = 0;
 
+// Rodada atual (para o badge de lesionado: lesionado_ate_rodada >= rodada).
+window.rodadaAtualEscalacao = 1;
+
 window.addEventListener('DOMContentLoaded', () => {
+    db.ref(`ligas/${ligaLogada}/calendario/rodadaAtual`).once('value').then(snap => {
+        window.rodadaAtualEscalacao = snap.val() || 1;
+    }).catch(() => {});
     db.ref(`ligas/${ligaLogada}/usuarios/${userLogado}`).once('value').then(snapshot => {
         dadosUsuario = snapshot.val() || {};
 
@@ -216,7 +222,7 @@ function gerarBolinhas(qtd, siglaBase) {
         let index = indiceSlotGlobal++;
         html += `
             <div class="jogador-campo" id="slot-${index}" onclick="selecionarSlot(${index}, '${siglaBase}')">
-                <span id="sigla-${index}">${siglaBase}</span>
+                <span id="sigla-${index}" data-setor="${siglaBase}">${siglaBase}</span>
                 <span class="nome-lbl" id="lbl-${index}">Vazio</span>
             </div>`;
     }
@@ -390,6 +396,7 @@ function renderizarTabela() {
         let estaEscalado = titulares.includes(id);
         let estaNoCT = (dadosUsuario.ct_ativo && dadosUsuario.ct_ativo.id_jogador === id);
         let estaNosAgentes = window.bancoAgentesLivresGlobal && window.bancoAgentesLivresGlobal[id];
+        let estaLesionado = (j.lesionado_ate_rodada||0) >= (window.rodadaAtualEscalacao||1);
         let estaSuspenso = false;
         let motivoSusp = "";
         if(j.suspenso || j.expulso){ estaSuspenso=true; motivoSusp=j.expulso?"EXPULSO":"SUSPENSO"; }
@@ -397,7 +404,9 @@ function renderizarTabela() {
         else if(j.suspensao_rodadas && j.suspensao_rodadas>0){ estaSuspenso=true; motivoSusp=j.suspensao_rodadas+"J SUSP"; }
 
         let btnHtml = "";
-        if (estaNoCT) {
+        if (estaLesionado) {
+            btnHtml = `<span style="background: #dc3545; color: white; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; display: inline-block; width: 65px; text-align: center;">Lesionado 🚑</span>`;
+        } else if (estaNoCT) {
             btnHtml = `<span style="background: #007bff; color: white; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; display: inline-block; width: 65px; text-align: center;">No CT 🏋️</span>`;
         } else if (estaNosAgentes) {
             btnHtml = `<span style="background: #666; color: white; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: bold; display: inline-block; width: 65px; text-align: center;">Ag. Livres</span>`;
@@ -464,7 +473,9 @@ function calcularForcaTime() {
 
             const siglaElemento = document.getElementById(`sigla-${i}`);
             if (siglaElemento) {
-                let setor = siglaElemento.innerText;
+                // O setor vem do data-setor: o texto da sigla vira a abreviatura
+                // da posição (ZAG/LAT/VOL/CEN/PON) e não pode ser lido como setor.
+                let setor = siglaElemento.dataset.setor || siglaElemento.innerText;
                 let posicoesJogador = [pos.p, pos.s, pos.t];
                 let taNaPosicaoCerta = false;
 

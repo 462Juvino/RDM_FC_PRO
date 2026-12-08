@@ -5,6 +5,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Manager BR 26 - Transmissão Ao Vivo</title>
+    <link rel="manifest" href="manifest.json">
+    <script>
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+    </script>
     <link rel="stylesheet" href="css/style.css">
 
     <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
@@ -60,6 +64,7 @@
                 <div style="background: linear-gradient(135deg, #113a1e, #0a1f10); border: 2px solid #00b853; border-radius: 12px; padding: 30px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); position: relative; overflow: hidden;">
 
                     <h3 style="color: #ff8c00; margin-top: 0; text-transform: uppercase; letter-spacing: 2px; font-size: 14px;">Ao Vivo 🔴</h3>
+                    <div id="status-transmissao" style="color: #aaa; font-size: 13px; margin-bottom: 10px;"></div>
 
                     <div class="placar-wrapper">
                         <!-- Mandante -->

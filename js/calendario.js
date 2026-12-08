@@ -187,7 +187,7 @@ function renderizarRodada() {
         let isVisitanteDefinido = !jogo.visitante.includes("Vencedor");
 
         // 🏟️ FUNDO DE ESTÁDIO DINÂMICO COM FALLBACK AUTOMÁTICO DO CSS
-        let urlEstadio = isMandanteDefinido ? (typeof getEstadio === 'function' ? getEstadio(jogo.mandante) : `estadios/${jogo.mandante}.jpg`) : "estadios/default.jpg";
+        let urlEstadio = isMandanteDefinido ? (typeof getEstadio === 'function' ? getEstadio(jogo.mandante) : `estadios/${jogo.mandante}.jpg`) : "https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&q=80&w=800";
 
         let estadiosFallback = [
             "https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&q=80&w=800",
